@@ -1,14 +1,9 @@
 -- Select all rows from 'internview_schema.applications'
 SELECT
-    *
+    a.*
 FROM
-    internview_schema.applications
+    internview_schema.applications AS a
+    JOIN internview_schema.vacancies AS v ON v.id = a.vacancy_id
 WHERE
-    vacancy_id IN (
-        SELECT
-            id
-        FROM
-            internview_schema.vacancies
-        WHERE
-            recruiter_id = $1);
+    v.recruiter_id = $1;
 

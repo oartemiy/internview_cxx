@@ -1,16 +1,11 @@
 SELECT
-    intern_id
+    a.intern_id
 FROM
-    internview_schema.applications
+    internview_schema.applications AS a
+    JOIN internview_schema.vacancies AS v ON v.id = a.vacancy_id
 WHERE
-    cv_id = $1
-    AND vacancy_id IN (
-        SELECT
-            id
-        FROM
-            internview_schema.vacancies
-        WHERE
-            recruiter_id = $2)
+    a.cv_id = $1
+    AND v.recruiter_id = $2
 GROUP BY
-    intern_id;
+    a.intern_id;
 

@@ -1,13 +1,8 @@
 SELECT
-    recruiter_id
+    v.recruiter_id
 FROM
-    internview_schema.vacancies
+    internview_schema.applications AS a
+    JOIN internview_schema.vacancies AS v ON v.id = a.vacancy_id
 WHERE
-    id =(
-        SELECT
-            vacancy_id
-        FROM
-            internview_schema.applications
-        WHERE
-            id = $1);
+    a.id = $1;
 
