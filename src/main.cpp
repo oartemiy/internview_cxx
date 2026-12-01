@@ -12,6 +12,7 @@
 
 #include "auth/auth_checker.hpp"
 #include "components/repositories/application_repository_component.hpp"
+#include "components/repositories/auth_repository_component.hpp"
 #include "components/repositories/cv_repository_component.hpp"
 #include "components/storages/img_storage_component.hpp"
 #include "components/storages/pdf_storage_component.hpp"
@@ -86,6 +87,8 @@ int main(int argc, char* argv[]) {
                 "application-repository")
 
             .Append<internview::components::VacancyRepositoryComponent>("vacancy-repository")
+
+            .Append<internview::components::AuthRepositoryComponent>()
 
             .Append<internview::components::AuthServiceComponent>("auth-service-component")
 

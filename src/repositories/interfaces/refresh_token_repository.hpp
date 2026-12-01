@@ -10,6 +10,8 @@ public:
     struct NewRefreshToken {
         std::string token;
         boost::uuids::uuid user_id;
+        std::string role;
+        int password_version;
     };
 
     virtual ~IRefreshTokenRepository() = default;

@@ -11,4 +11,8 @@ UserRepositoryComponent::UserRepositoryComponent(
     : userver::components::ComponentBase(config, component_context) {
     repository_ = std::make_shared<repositories::postgres::PostgresUserRepository>(config, component_context);
 }
+std::shared_ptr<repositories::interfaces::IUserRepository> UserRepositoryComponent::GetRepository() {
+    return repository_;
+}
+
 }  // namespace internview::components

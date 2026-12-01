@@ -72,6 +72,28 @@ WHERE
 
 
 
+// Generated from lock_user_by_token_hash.sql
+const USERVER_NAMESPACE::storages::Query kLockUserByTokenHash = {
+R"-(
+SELECT
+    u.id,
+    u.role,
+    u.password_version
+FROM
+    internview_schema.users AS u
+    JOIN internview_schema.refresh_tokens AS t ON t.user_id = u.id
+WHERE
+    t.token_hash = $1
+FOR UPDATE OF u;
+
+)-",
+    USERVER_NAMESPACE::storages::Query::NameLiteral("lock_user_by_token_hash"),
+    USERVER_NAMESPACE::storages::Query::LogMode::kFull,
+};
+
+
+
+
 // Generated from revoke.sql
 const USERVER_NAMESPACE::storages::Query kRevoke = {
 R"-(
@@ -106,6 +128,28 @@ WHERE
 
 )-",
     USERVER_NAMESPACE::storages::Query::NameLiteral("revoke_all_user_tokens"),
+    USERVER_NAMESPACE::storages::Query::LogMode::kFull,
+};
+
+
+
+
+// Generated from rotate.sql
+const USERVER_NAMESPACE::storages::Query kRotate = {
+R"-(
+UPDATE internview_schema.refresh_tokens
+SET
+    token_hash = $2,
+    created_at = clock_timestamp(),
+    expires_at = $3
+WHERE
+    token_hash = $1
+    AND revoked IS NOT TRUE
+    AND expires_at > clock_timestamp()
+RETURNING id;
+
+)-",
+    USERVER_NAMESPACE::storages::Query::NameLiteral("rotate"),
     USERVER_NAMESPACE::storages::Query::LogMode::kFull,
 };
 

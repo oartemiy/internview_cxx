@@ -60,8 +60,12 @@ internview::dto::user::ResponseDTO PostgresUserRepository::CreateUser(
 }
 
 models::User PostgresUserRepository::GetUserById(const boost::uuids::uuid& id) {
-    auto pg_res = pg_cluster_->Execute(userver::storages::postgres::ClusterHostType::kSlave,
-                                       user_repository_queries::sql::kGetUserById, id);
+    return GetUserById(id, userver::storages::postgres::ClusterHostType::kSlave);
+}
+
+models::User PostgresUserRepository::GetUserById(
+    const boost::uuids::uuid& id, userver::storages::postgres::ClusterHostType host) {
+    auto pg_res = pg_cluster_->Execute(host, user_repository_queries::sql::kGetUserById, id);
 
     if (pg_res.IsEmpty()) {
         throw userver::server::handlers::ResourceNotFound(userver::formats::json::MakeObject(
@@ -82,15 +86,12 @@ internview::models::User PostgresUserRepository::GetUserByLogin(const std::strin
     return user;
 }
 
-void PostgresUserRepository::UpdatePasswordHash(const boost::uuids::uuid& id,
-                                             const std::string& new_password_hash) {
-    auto pg_res =
-        pg_cluster_->Execute(userver::storages::postgres::ClusterHostType::kMaster,
-                             user_repository_queries::sql::kChangeUserPassword, id, new_password_hash);
-    if (pg_res.IsEmpty()) {
-        throw userver::server::handlers::ClientError(userver::formats::json::MakeObject(
-            "message", "User with id: " + boost::uuids::to_string(id) + " not found"));
-    }
+std::optional<int> PostgresUserRepository::UpdatePasswordHash(
+    userver::storages::postgres::Transaction& trx, const boost::uuids::uuid& id,
+    int expected_version, const std::string& new_password_hash) {
+    const auto result = trx.Execute(user_repository_queries::sql::kChangeUserPassword,
+                                    id, new_password_hash, expected_version);
+    return result.AsOptionalSingleRow<int>();
 }
 
 dto::user::ResponseDTO PostgresUserRepository::UpdateUser(

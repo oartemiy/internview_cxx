@@ -18,9 +18,15 @@ def sql_files() -> set:
         # Generated from get_by_token_hash.sql
         "get_by_token_hash",
     
+        # Generated from lock_user_by_token_hash.sql
+        "lock_user_by_token_hash",
+
         # Generated from revoke.sql
         "revoke",
     
         # Generated from revoke_all_user_tokens.sql
         "revoke_all_user_tokens",
+
+        # Generated from rotate.sql
+        "rotate",
     ])

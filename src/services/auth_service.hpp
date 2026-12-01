@@ -7,6 +7,7 @@
 #include <userver/formats/json/value_builder.hpp>
 
 #include "services/jwt_service.hpp"
+#include "repositories/interfaces/auth_repository.hpp"
 #include "repositories/interfaces/refresh_token_repository.hpp"
 #include "repositories/interfaces/user_repository.hpp"
 #include "userver/cache/expirable_lru_cache.hpp"
@@ -36,6 +37,7 @@ public:
     AuthService(const std::string& jwt_secret,
                 std::shared_ptr<repositories::interfaces::IRefreshTokenRepository> refresh_token_repository,
                 std::shared_ptr<repositories::interfaces::IUserRepository> user_repository,
+                std::shared_ptr<repositories::interfaces::IAuthRepository> auth_repository,
                 userver::engine::TaskProcessor& crypto_tp);
 
     /**
@@ -141,6 +143,8 @@ private:
     internview::services::JwtService jwt_service_;
     std::shared_ptr<internview::repositories::interfaces::IRefreshTokenRepository> refresh_token_repository_;
     std::shared_ptr<internview::repositories::interfaces::IUserRepository> user_repository_;
+
+    std::shared_ptr<repositories::interfaces::IAuthRepository> auth_repository_;
 
     userver::cache::ExpirableLruCache<boost::uuids::uuid, CacheAuthInfo> cache_;
     userver::engine::TaskProcessor& crypto_tp_;

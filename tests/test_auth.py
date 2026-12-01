@@ -1,3 +1,4 @@
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -214,6 +215,15 @@ async def test_refresh_token_is_single_use(service_client, intern):
     assert reused.status == 401
 
 
+async def test_concurrent_refresh_consumes_token_once(service_client, intern):
+    async def refresh():
+        return await service_client.post('/auth/refresh', json={'refresh_token': intern.refresh_token})
+
+    responses = await asyncio.gather(refresh(), refresh())
+
+    assert sorted(response.status for response in responses) == [200, 401]
+
+
 async def test_refresh_with_unknown_token(service_client):
     response = await service_client.post('/auth/refresh', json={'refresh_token': 'not-a-real-token'})
     assert response.status == 401
@@ -260,6 +270,35 @@ async def test_change_password(service_client, intern):
     new_token = new_login.json()['access_token']
     me = await service_client.get('/users/me', headers={'Authorization': f'Bearer {new_token}'})
     assert me.status == 200
+
+
+async def test_change_password_rolls_back_when_token_revoke_fails(service_client, intern, pgsql):
+    with pgsql[DB_NAME].cursor() as cursor:
+        cursor.execute(
+            'ALTER TABLE internview_schema.refresh_tokens ADD CONSTRAINT reject_token_revocation '
+            'CHECK (revoked IS NOT TRUE) NOT VALID',
+        )
+        try:
+            response = await service_client.post(
+                '/auth/change-password',
+                json={'old_password': intern.password, 'new_password': 'new-password'},
+                headers=intern.headers,
+            )
+            assert response.status == 500
+            cursor.execute(
+                'SELECT password_version FROM internview_schema.users WHERE id = %s',
+                (intern.id,),
+            )
+            assert cursor.fetchone() == (0,)
+        finally:
+            cursor.execute(
+                'ALTER TABLE internview_schema.refresh_tokens DROP CONSTRAINT reject_token_revocation',
+            )
+
+    login = await service_client.post('/auth/login', json={'login': intern.login, 'password': intern.password})
+    assert login.status == 200
+    refresh = await service_client.post('/auth/refresh', json={'refresh_token': intern.refresh_token})
+    assert refresh.status == 200
 
 
 async def test_change_password_with_wrong_old_password(service_client, intern):

@@ -106,6 +106,7 @@ add_library(
 
     src/components/storages/pdf_storage_component.cpp
     src/components/storages/img_storage_component.cpp
+    src/components/repositories/auth_repository_component.cpp
     src/components/repositories/user_repository_component.cpp
     src/components/repositories/cv_repository_component.cpp
     src/components/repositories/refresh_token_repository_component.cpp
@@ -114,6 +115,7 @@ add_library(
 
     # storages
     src/storages/local/local_file_storage.cpp
+    src/repositories/postgres/postgres_auth_repository.cpp
     src/repositories/postgres/postgres_user_repository.cpp
     src/repositories/postgres/postgres_cv_repository.cpp
     src/repositories/postgres/postgres_refresh_token_repository.cpp

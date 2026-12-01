@@ -85,6 +85,8 @@ components_manager:
             base-dir: /Users/oartemiy/code/internview/uploads/pdf/
             supported-extensions: [".pdf"]
 
+        auth-repository: {}
+
         user-repository: {}
 
         cv-repository: {}

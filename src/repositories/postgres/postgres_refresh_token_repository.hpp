@@ -48,6 +48,8 @@ public:
      * @param user_id
      */
     void RevokeAllUserTokens(const boost::uuids::uuid& user_id) override;
+    void RevokeAllUserTokens(userver::storages::postgres::Transaction& trx,
+                             const boost::uuids::uuid& user_id);
 
     /**
      * @brief Deletes token from database

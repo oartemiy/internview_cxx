@@ -6,5 +6,6 @@ SET
     password_version = password_version + 1
 WHERE
     id = $1
+    AND password_version = $3
 RETURNING
-    id
+    password_version;

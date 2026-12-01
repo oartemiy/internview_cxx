@@ -50,14 +50,12 @@ public:
      */
     internview::models::User GetUserByLogin(const std::string& login) override;
 
-    /**
-     * @brief Changes user password
-     *
-     * @param dto
-     * @return boost::uuids::uuid
-     */
-    void UpdatePasswordHash(const boost::uuids::uuid& id,
-                            const std::string& new_password_hash) override;
+    models::User GetUserById(const boost::uuids::uuid& id,
+                            userver::storages::postgres::ClusterHostType host);
+
+    std::optional<int> UpdatePasswordHash(userver::storages::postgres::Transaction& trx,
+                                          const boost::uuids::uuid& id, int expected_version,
+                                          const std::string& new_password_hash);
 
     /**
      * @brief Update the User object

@@ -1,6 +1,8 @@
 #include "postgres_refresh_token_repository.hpp"
 
 #include <chrono>
+#include <tuple>
+#include <utility>
 #include <userver/storages/postgres/exceptions.hpp>
 
 #include "models/refresh_token.hpp"
@@ -69,6 +71,11 @@ void PostgresRefreshTokenRepository::RevokeAllUserTokens(const boost::uuids::uui
                              refresh_token_repository_queries::sql::kRevokeAllUserTokens, user_id);
 }
 
+void PostgresRefreshTokenRepository::RevokeAllUserTokens(
+    userver::storages::postgres::Transaction& trx, const boost::uuids::uuid& user_id) {
+    trx.Execute(refresh_token_repository_queries::sql::kRevokeAllUserTokens, user_id);
+}
+
 void PostgresRefreshTokenRepository::DeleteToken(const boost::uuids::uuid& id) {
     auto pg_res = pg_cluster_->Execute(userver::v3_1::storages::postgres::ClusterHostType::kMaster,
                                        refresh_token_repository_queries::sql::kDelete, id);
@@ -76,25 +83,33 @@ void PostgresRefreshTokenRepository::DeleteToken(const boost::uuids::uuid& id) {
 
 internview::repositories::interfaces::IRefreshTokenRepository::NewRefreshToken
 PostgresRefreshTokenRepository::RefreshToken(const std::string& refresh_token) {
-    auto token_hash = userver::crypto::hash::Sha256(refresh_token);
-    auto token_opt = GetByTokenHash(token_hash);
-    if (token_opt) {
-        const auto& model = *token_opt;
-        if (model.expires_at <= std::chrono::system_clock::now() || model.revoked) {
-            throw userver::server::handlers::Unauthorized(userver::formats::json::MakeObject(
-                "message",
-                "This refresh token has expired or revoked, use login handler to update tokens"));
-        }
-        DeleteToken(model.id);
-        auto new_token =
-            userver::crypto::base64::Base64Encode(userver::crypto::GenerateRandomBlock(32));
-        auto new_token_hash = userver::crypto::hash::Sha256(new_token);
-        Create(model.user_id, new_token_hash);
-        return {new_token, model.user_id};
-    } else {
+    namespace pg = userver::storages::postgres;
+    namespace sql = refresh_token_repository_queries::sql;
+
+    const auto token_hash = userver::crypto::hash::Sha256(refresh_token);
+    auto new_token = userver::crypto::base64::Base64Encode(
+        userver::crypto::GenerateRandomBlock(32));
+    const auto new_token_hash = userver::crypto::hash::Sha256(new_token);
+
+    auto trx = pg_cluster_->Begin(pg::Transaction::RW);
+    // Password changes acquire the same user lock before revoking tokens.
+    const auto user = trx.Execute(sql::kLockUserByTokenHash, token_hash);
+    if (user.IsEmpty()) {
         throw userver::server::handlers::Unauthorized(userver::formats::json::MakeObject(
             "message", "This refresh token does not exists, use login handler to update tokens"));
     }
+
+    auto [user_id, role, password_version] =
+        user.AsSingleRow<std::tuple<boost::uuids::uuid, std::string, int>>(pg::kRowTag);
+    const auto expires_at = pg::TimePointTz{std::chrono::system_clock::now() + limit_};
+    const auto rotated = trx.Execute(sql::kRotate, token_hash, new_token_hash, expires_at);
+    if (rotated.IsEmpty()) {
+        throw userver::server::handlers::Unauthorized(userver::formats::json::MakeObject(
+            "message", "This refresh token is no longer valid, use login handler to update tokens"));
+    }
+
+    trx.Commit();
+    return {std::move(new_token), user_id, std::move(role), password_version};
 }
 
 void PostgresRefreshTokenRepository::ClearExpiredTokens() {

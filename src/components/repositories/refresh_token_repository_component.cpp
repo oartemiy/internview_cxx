@@ -39,4 +39,8 @@ properties:
 )");
 }
 
+std::shared_ptr<internview::repositories::interfaces::IRefreshTokenRepository> RefreshTokenRepositoryComponent::GetRepository() {
+    return refresh_token_repository_;
+}
+
 }  // namespace internview::components

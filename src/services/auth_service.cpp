@@ -1,9 +1,11 @@
 #include "auth_service.hpp"
 
 #include <chrono>
+#include <stdexcept>
 #include <string_view>
 #include <userver/storages/secdist/provider_component.hpp>
 
+#include "components/repositories/auth_repository_component.hpp"
 #include "components/repositories/refresh_token_repository_component.hpp"
 #include "components/repositories/user_repository_component.hpp"
 #include "models/user.hpp"
@@ -30,6 +32,8 @@ AuthService::AuthService([[maybe_unused]] const userver::components::ComponentCo
                       .GetRepository(),
                   component_context.FindComponent<internview::components::UserRepositoryComponent>()
                       .GetRepository(),
+                  component_context.FindComponent<components::AuthRepositoryComponent>()
+                      .GetRepository(),
                   component_context.GetTaskProcessor("crypt-task-processor")) {
 }
 
@@ -37,10 +41,12 @@ AuthService::AuthService(
     const std::string& jwt_secret,
     std::shared_ptr<repositories::interfaces::IRefreshTokenRepository> refresh_token_repository,
     std::shared_ptr<repositories::interfaces::IUserRepository> user_repository,
+    std::shared_ptr<repositories::interfaces::IAuthRepository> auth_repository,
     userver::engine::TaskProcessor& crypto_tp)
     : jwt_service_(jwt_secret),
       refresh_token_repository_(std::move(refresh_token_repository)),
       user_repository_(std::move(user_repository)),
+      auth_repository_(std::move(auth_repository)),
       cache_(16, 256),
       crypto_tp_(crypto_tp) {
     // !NOTE:
@@ -90,11 +96,9 @@ void AuthService::Revoke(const boost::uuids::uuid& user_id) const {
 
 AuthService::NewTokens AuthService::Refresh(const std::string& refresh_token) const {
     auto new_refresh_token = refresh_token_repository_->RefreshToken(refresh_token);
-    auto user = user_repository_->GetUserById(new_refresh_token.user_id);
-
     return {
-        .access_token =
-            GenerateAccessToken(new_refresh_token.user_id, user.role, user.password_version),
+        .access_token = GenerateAccessToken(new_refresh_token.user_id, new_refresh_token.role,
+                                           new_refresh_token.password_version),
         .refresh_token = std::move(new_refresh_token.token),
     };
 }
@@ -147,7 +151,7 @@ internview::dto::user::ResponseDTO AuthService::Login(const internview::dto::use
 }
 
 void AuthService::ChangePassword(const dto::user::ChangePasswordDTO& dto) {
-    const auto user = user_repository_->GetUserById(dto.id);
+    const auto user = auth_repository_->GetUserForPasswordChange(dto.id);
 
     if (!VerifyPasswordAsync(dto.old_password, user.password_hash)) {
         throw internview::utils::Forbidden(
@@ -157,13 +161,19 @@ void AuthService::ChangePassword(const dto::user::ChangePasswordDTO& dto) {
     auto new_password_hash_fut = userver::engine::AsyncNoTracing(
         crypto_tp_, [&dto]() { return internview::utils::HashPassword(dto.new_password); });
 
-    auto new_password_hash = new_password_hash_fut.Get();
+    const auto new_password_hash = new_password_hash_fut.Get();
+    if (new_password_hash.empty()) {
+        throw std::runtime_error("Sodium error");
+    }
 
-    user_repository_->UpdatePasswordHash(dto.id, new_password_hash);
+    const auto new_version = auth_repository_->ChangePasswordAndRevokeTokens(
+        dto.id, user.password_version, new_password_hash);
+    if (!new_version) {
+        throw userver::server::handlers::ConflictError(userver::formats::json::MakeObject(
+            "message", "Password state changed. Please retry"));
+    }
 
-    Revoke(dto.id);
-    // Mark user as changed
-    MarkAsChanged(dto.id, user.password_version + 1, user.role);
+    MarkAsChanged(dto.id, *new_version, user.role);
 }
 
 dto::user::ResponseDTO AuthService::Register(const internview::dto::user::RegisterDTO& dto) {

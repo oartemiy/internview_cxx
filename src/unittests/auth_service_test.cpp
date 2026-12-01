@@ -9,6 +9,7 @@
 #include <userver/utest/utest.hpp>
 #include <userver/utils/boost_uuid7.hpp>
 
+#include "unittests/mocks/mock_auth_repository.hpp"
 #include "unittests/mocks/mock_refresh_token_repository.hpp"
 #include "unittests/mocks/mock_user_repository.hpp"
 #include "utils/exceptions.hpp"
@@ -16,6 +17,7 @@
 
 namespace {
 
+using internview::mocks::MockAuthRepository;
 using internview::mocks::MockRefreshTokenRepository;
 using internview::mocks::MockUserRepository;
 using internview::services::AuthService;
@@ -60,7 +62,9 @@ protected:
         std::make_shared<StrictMock<MockUserRepository>>();
     std::shared_ptr<StrictMock<MockRefreshTokenRepository>> refresh_repository_ =
         std::make_shared<StrictMock<MockRefreshTokenRepository>>();
-    AuthService service_{"unit-test-secret", refresh_repository_, user_repository_,
+    std::shared_ptr<StrictMock<MockAuthRepository>> auth_repository_ =
+        std::make_shared<StrictMock<MockAuthRepository>>();
+    AuthService service_{"unit-test-secret", refresh_repository_, user_repository_, auth_repository_,
                          userver::engine::current_task::GetTaskProcessor()};
 };
 
@@ -198,8 +202,7 @@ UTEST_F(AuthServiceTest, RegisterWithTakenLoginIssuesNoTokens) {
 
 UTEST_F(AuthServiceTest, ChangePasswordWithWrongOldPasswordChangesNothing) {
     const auto user = MakeUser("old-secret");
-    EXPECT_CALL(*user_repository_, GetUserById(user.id)).WillOnce(Return(user));
-    // UpdatePasswordHash / RevokeAllUserTokens must not be called (StrictMock)
+    EXPECT_CALL(*auth_repository_, GetUserForPasswordChange(user.id)).WillOnce(Return(user));
 
     EXPECT_THROW(service_.ChangePassword({user.id, "wrong", "new-secret"}), Forbidden);
 }
@@ -224,9 +227,9 @@ UTEST_F(AuthServiceTest, ChangePasswordStoresNewHashRevokesSessionsAndOldAccessT
     const auto user = MakeUser("old-secret");
     const auto old_token = service_.GenerateAccessToken(user.id, user.role, 0);
     std::string new_hash;
-    EXPECT_CALL(*user_repository_, GetUserById(user.id)).WillOnce(Return(user));
-    EXPECT_CALL(*user_repository_, UpdatePasswordHash(user.id, _)).WillOnce(SaveArg<1>(&new_hash));
-    EXPECT_CALL(*refresh_repository_, RevokeAllUserTokens(user.id));
+    EXPECT_CALL(*auth_repository_, GetUserForPasswordChange(user.id)).WillOnce(Return(user));
+    EXPECT_CALL(*auth_repository_, ChangePasswordAndRevokeTokens(user.id, 0, _))
+        .WillOnce(DoAll(SaveArg<2>(&new_hash), Return(std::optional<int>{1})));
 
     service_.ChangePassword({user.id, "old-secret", "new-secret"});
 
@@ -237,14 +240,24 @@ UTEST_F(AuthServiceTest, ChangePasswordStoresNewHashRevokesSessionsAndOldAccessT
     EXPECT_NO_THROW(service_.CheckAuthorization(Bearer(new_token)));
 }
 
+UTEST_F(AuthServiceTest, ChangePasswordVersionConflictDoesNotUpdateCache) {
+    const auto user = MakeUser("old-secret");
+    const auto old_token = service_.GenerateAccessToken(user.id, user.role, user.password_version);
+    EXPECT_CALL(*auth_repository_, GetUserForPasswordChange(user.id)).WillOnce(Return(user));
+    EXPECT_CALL(*auth_repository_, ChangePasswordAndRevokeTokens(user.id, user.password_version, _))
+        .WillOnce(Return(std::optional<int>{}));
+
+    EXPECT_THROW(service_.ChangePassword({user.id, "old-secret", "new-secret"}), ConflictError);
+    EXPECT_NO_THROW(service_.CheckAuthorization(Bearer(old_token)));
+}
+
 // ---------------------------------------------------------------- Refresh / Revoke
 
 UTEST_F(AuthServiceTest, RefreshReturnsRotatedRefreshTokenAndNewAccessToken) {
     const auto user = MakeUser("secret", "recruiter", 4);
     EXPECT_CALL(*refresh_repository_, RefreshToken("old-refresh"))
         .WillOnce(Return(internview::repositories::interfaces::IRefreshTokenRepository::NewRefreshToken{
-            "new-refresh", user.id}));
-    EXPECT_CALL(*user_repository_, GetUserById(user.id)).WillOnce(Return(user));
+            "new-refresh", user.id, user.role, user.password_version}));
 
     const auto tokens = service_.Refresh("old-refresh");
 

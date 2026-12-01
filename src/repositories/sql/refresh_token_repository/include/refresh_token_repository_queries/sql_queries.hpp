@@ -23,11 +23,19 @@ extern const USERVER_NAMESPACE::storages::Query kDelete;
 extern const USERVER_NAMESPACE::storages::Query kGetByTokenHash;
 
 
+// Generated from lock_user_by_token_hash.sql
+extern const USERVER_NAMESPACE::storages::Query kLockUserByTokenHash;
+
+
 // Generated from revoke.sql
 extern const USERVER_NAMESPACE::storages::Query kRevoke;
 
 
 // Generated from revoke_all_user_tokens.sql
 extern const USERVER_NAMESPACE::storages::Query kRevokeAllUserTokens;
+
+
+// Generated from rotate.sql
+extern const USERVER_NAMESPACE::storages::Query kRotate;
 
 }  // namespace refresh_token_repository_queries::sql
