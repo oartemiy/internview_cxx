@@ -16,9 +16,6 @@ public:
 
     virtual std::vector<internview::models::CV> GetUserCvs(const boost::uuids::uuid& user_id) = 0;
 
-    virtual models::CV GetCvById(const boost::uuids::uuid& id,
-                                 const boost::uuids::uuid& user_id) = 0;
-
     virtual std::optional<models::CV> FindCvById(
         const boost::uuids::uuid& id, const boost::uuids::uuid& user_id) = 0;
 

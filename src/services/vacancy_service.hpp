@@ -1,6 +1,10 @@
 #pragma once
 
+#include <memory>
+#include <utility>
+
 #include "components/repositories/vacancy_repository_component.hpp"
+#include "models/operation_error.hpp"
 #include "repositories/interfaces/vacancy_repository.hpp"
 #include "userver/components/component_context.hpp"
 namespace internview::services {
@@ -22,7 +26,13 @@ public:
     }
 
     internview::models::Vacancy GetVacancyById(const boost::uuids::uuid& id) const {
-        return vacancy_repository_->GetVacancyById(id);
+        auto vacancy = vacancy_repository_->FindVacancyById(id);
+        if (!vacancy) {
+            throw models::OperationError(
+                models::ErrorKind::kNotFound,
+                "Vacancy with id: " + boost::uuids::to_string(id) + " does not exists");
+        }
+        return std::move(*vacancy);
     }
 
     std::vector<internview::models::Vacancy> GetRecruiterVacancies(

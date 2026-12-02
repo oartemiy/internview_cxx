@@ -6,10 +6,10 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
-#include <userver/server/handlers/exceptions.hpp>
 
 #include "components/storages/img_storage_component.hpp"
 #include "dto/user_dto.hpp"
+#include "models/operation_error.hpp"
 #include "models/user.hpp"
 #include "user_repository_queries/sql_queries.hpp"
 #include "userver/engine/async.hpp"
@@ -17,7 +17,6 @@
 #include "userver/storages/postgres/component.hpp"
 #include "userver/storages/postgres/exceptions.hpp"
 #include "userver/storages/postgres/io/row_types.hpp"
-#include "utils/exceptions.hpp"
 #include "utils/password.hpp"
 
 namespace internview::repositories::postgres {
@@ -54,36 +53,34 @@ internview::dto::user::ResponseDTO PostgresUserRepository::CreateUser(
                                       {},
                                       {}};
     } catch (userver::storages::postgres::UniqueViolation& e) {
-        throw userver::server::handlers::ConflictError(userver::formats::json::MakeObject(
-            "message", "Login: " + dto.login + " is taken. Try another one"));
+        throw models::OperationError(models::ErrorKind::kConflict,
+                                     "Login: " + dto.login + " is taken. Try another one");
     }
 }
 
-models::User PostgresUserRepository::GetUserById(const boost::uuids::uuid& id) {
-    return GetUserById(id, userver::storages::postgres::ClusterHostType::kSlave);
+std::optional<models::User> PostgresUserRepository::FindUserById(const boost::uuids::uuid& id) {
+    return FindUserById(id, userver::storages::postgres::ClusterHostType::kSlave);
 }
 
-models::User PostgresUserRepository::GetUserById(
+std::optional<models::User> PostgresUserRepository::FindUserById(
     const boost::uuids::uuid& id, userver::storages::postgres::ClusterHostType host) {
-    auto pg_res = pg_cluster_->Execute(host, user_repository_queries::sql::kGetUserById, id);
-
-    if (pg_res.IsEmpty()) {
-        throw userver::server::handlers::ResourceNotFound(userver::formats::json::MakeObject(
-            "message", "User with id: " + boost::uuids::to_string(id) + " not found"));
-    }
-    auto user = pg_res.AsSingleRow<internview::models::User>(userver::storages::postgres::kRowTag);
-    return user;
+    const auto result = pg_cluster_->Execute(host, user_repository_queries::sql::kGetUserById, id);
+    return result.AsOptionalSingleRow<models::User>(userver::storages::postgres::kRowTag);
 }
 
-internview::models::User PostgresUserRepository::GetUserByLogin(const std::string& login) {
-    auto pg_res = pg_cluster_->Execute(userver::storages::postgres::ClusterHostType::kSlave,
-                                       user_repository_queries::sql::kGetUserByLogin, login);
-    if (pg_res.IsEmpty()) {
-        throw userver::server::handlers::ResourceNotFound(
-            userver::formats::json::MakeObject("message", "User with login: " + login + " not found"));
+models::User PostgresUserRepository::RequireUserById(const boost::uuids::uuid& id) {
+    auto user = FindUserById(id);
+    if (!user) {
+        throw models::OperationError(models::ErrorKind::kNotFound,
+                                     "User with id: " + boost::uuids::to_string(id) + " not found");
     }
-    auto user = pg_res.AsSingleRow<internview::models::User>(userver::storages::postgres::kRowTag);
-    return user;
+    return std::move(*user);
+}
+
+std::optional<models::User> PostgresUserRepository::FindUserByLogin(const std::string& login) {
+    const auto result = pg_cluster_->Execute(userver::storages::postgres::ClusterHostType::kSlave,
+                                            user_repository_queries::sql::kGetUserByLogin, login);
+    return result.AsOptionalSingleRow<models::User>(userver::storages::postgres::kRowTag);
 }
 
 std::optional<int> PostgresUserRepository::UpdatePasswordHash(
@@ -98,10 +95,10 @@ dto::user::ResponseDTO PostgresUserRepository::UpdateUser(
     const internview::dto::user::UpdateDTO& dto) {
     if (!dto.has_description_in_request && !dto.has_login_in_request && !dto.has_name_in_request &&
         !dto.has_profile_pic_in_request) {
-        throw userver::server::handlers::ClientError(userver::formats::json::MakeObject(
-            "message", "Empty request data body. Nothing to update"));
+        throw models::OperationError(models::ErrorKind::kInvalidInput,
+                                     "Empty request data body. Nothing to update");
     }
-    auto model = GetUserById(dto.id);
+    auto model = RequireUserById(dto.id);
     auto old_profile_pic = model.profile_pic;
     int count_changes = 0;
     if (dto.has_login_in_request && model.login != dto.login) {
@@ -121,8 +118,7 @@ dto::user::ResponseDTO PostgresUserRepository::UpdateUser(
         ++count_changes;
     }
     if (count_changes == 0) {
-        throw userver::server::handlers::ClientError(
-            userver::formats::json::MakeObject("message", "Nothing to update"));
+        throw models::OperationError(models::ErrorKind::kInvalidInput, "Nothing to update");
     }
     try {
         auto pg_res =
@@ -138,13 +134,13 @@ dto::user::ResponseDTO PostgresUserRepository::UpdateUser(
                                    model.created_at, std::nullopt};
         return resp_dto;
     } catch (userver::storages::postgres::UniqueViolation& e) {
-        throw userver::server::handlers::ConflictError(userver::formats::json::MakeObject(
-            "message", "Login: " + model.login + " has already taken"));
+        throw models::OperationError(models::ErrorKind::kConflict,
+                                     "Login: " + model.login + " has already taken");
     }
 }
 
 void PostgresUserRepository::DeleteUser(const internview::dto::user::DeleteDTO& dto) {
-    auto user = GetUserById(dto.id);
+    auto user = RequireUserById(dto.id);
 
     auto verify_res_fut = userver::engine::AsyncNoTracing(crypto_tp_, [&dto, &user] {
         return internview::utils::VerifyPassword(dto.password, user.password_hash);
@@ -152,15 +148,15 @@ void PostgresUserRepository::DeleteUser(const internview::dto::user::DeleteDTO& 
 
     auto verify_res = verify_res_fut.Get();
     if (!verify_res) {
-        throw internview::utils::Forbidden(
-            userver::formats::json::MakeObject("message", "Password is incorrect"));
+        throw models::OperationError(models::ErrorKind::kIncorrectPassword,
+                                     "Password is incorrect");
     }
 
     auto res = pg_cluster_->Execute(userver::storages::postgres::ClusterHostType::kMaster,
                                     user_repository_queries::sql::kDeleteUser, dto.id);
     if (res.IsEmpty()) {
-        throw userver::server::handlers::ResourceNotFound(userver::formats::json::MakeObject(
-            "message", "User with login: " + dto.login + " not found"));
+        throw models::OperationError(models::ErrorKind::kNotFound,
+                                     "User with login: " + dto.login + " not found");
     }
     if (user.profile_pic != std::nullopt) {
         img_storage_->Delete(*user.profile_pic);
@@ -170,7 +166,7 @@ void PostgresUserRepository::DeleteUser(const internview::dto::user::DeleteDTO& 
 void PostgresUserRepository::UploadProfilePic(const boost::uuids::uuid& id,
                                            const utils::File& file_arg) {
 
-    auto user = GetUserById(id);
+    auto user = RequireUserById(id);
     if (user.profile_pic != std::nullopt) {
         img_storage_->Delete(*user.profile_pic);
     }
@@ -183,7 +179,7 @@ void PostgresUserRepository::UploadProfilePic(const boost::uuids::uuid& id,
 std::optional<std::pair<std::string, std::string>> PostgresUserRepository::GetProfilePic(
     const boost::uuids::uuid& id) {
 
-    auto user = GetUserById(id);
+    auto user = RequireUserById(id);
 
     const auto& pic = user.profile_pic;
     if (!pic) {

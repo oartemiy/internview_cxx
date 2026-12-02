@@ -23,7 +23,7 @@ public:
      *
      * @param dto
      * @return internview::models::Vacancy
-     * @throw userver::server::handlers::ClientError
+     * @throw models::OperationError
      */
     internview::models::Vacancy CreateVacancy(const dto::vacancy::CreateDTO& dto) override;
 
@@ -36,14 +36,7 @@ public:
      */
     std::vector<internview::models::Vacancy> GetVacancies(const dto::vacancy::GetDTO& dto) override;
 
-    /**
-     * @brief Get the Vacancy By Id object
-     *
-     * @param id
-     * @return internview::models::Vacancy
-     * @throw userver::server::handlers::ClientError
-     */
-    internview::models::Vacancy GetVacancyById(const boost::uuids::uuid& id) override;
+    std::optional<models::Vacancy> FindVacancyById(const boost::uuids::uuid& id) override;
 
     /**
      * @brief Get the Recruiter Vacancies objects
@@ -58,7 +51,7 @@ public:
      * @brief Update the Vacancy
      *
      * @param dto
-     * @throw userver::server::handlers::ClientError
+     * @throw models::OperationError
      * @return internview::models::Vacancy
      */
     internview::models::Vacancy UpdateVacancy(const dto::vacancy::UpdateDTO& dto) override;
@@ -68,7 +61,7 @@ public:
      *
      * @param id
      * @param recruiter_id
-     * @throw userver::server::handlers::ConflictError
+     * @throw models::OperationError
      */
     void DeleteVacancy(const boost::uuids::uuid& id,
                        const boost::uuids::uuid& recruiter_id) override;
@@ -79,7 +72,7 @@ public:
      * @param id
      * @param recruiter_id
      * @return internview::models::Vacancy
-     * @throw userver::server::handlers::ClientError
+     * @throw models::OperationError
      */
     internview::models::Vacancy ToggleVacancy(const boost::uuids::uuid& id,
                                               const boost::uuids::uuid& recruiter_id) override;

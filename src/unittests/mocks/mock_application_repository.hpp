@@ -25,7 +25,7 @@ public:
     MOCK_METHOD(bool, CheckInternApplied,
                 (const boost::uuids::uuid& intern_id, const boost::uuids::uuid& recruiter_id),
                 (override));
-    MOCK_METHOD(boost::uuids::uuid, GetInternIdByCv,
+    MOCK_METHOD(std::optional<boost::uuids::uuid>, FindInternIdByCv,
                 (const boost::uuids::uuid& cv_id, const boost::uuids::uuid& recruiter_id),
                 (override));
 };

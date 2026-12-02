@@ -3,6 +3,7 @@
 #include <memory>
 #include <string_view>
 
+#include "models/operation_error.hpp"
 #include "repositories/interfaces/application_repository.hpp"
 #include "repositories/interfaces/cv_repository.hpp"
 #include "repositories/interfaces/vacancy_repository.hpp"
@@ -60,7 +61,13 @@ public:
 
     boost::uuids::uuid GetInternIdByCv(const boost::uuids::uuid& cv_id,
                                        const boost::uuids::uuid& recruiter_id) const {
-        return application_repository_->GetInternIdByCv(cv_id, recruiter_id);
+        const auto intern_id = application_repository_->FindInternIdByCv(cv_id, recruiter_id);
+        if (!intern_id) {
+            throw models::OperationError(
+                models::ErrorKind::kAccessDenied,
+                "This cv does not belongs to your vacancies applications");
+        }
+        return *intern_id;
     }
 
 private:

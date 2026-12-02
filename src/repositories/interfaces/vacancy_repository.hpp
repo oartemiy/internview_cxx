@@ -16,7 +16,7 @@ public:
     virtual std::vector<internview::models::Vacancy> GetVacancies(
         const dto::vacancy::GetDTO& dto) = 0;
 
-    virtual internview::models::Vacancy GetVacancyById(const boost::uuids::uuid& id) = 0;
+    virtual std::optional<models::Vacancy> FindVacancyById(const boost::uuids::uuid& id) = 0;
 
     virtual std::vector<internview::models::Vacancy> GetRecruiterVacancies(
         const boost::uuids::uuid& recruiter_id) = 0;

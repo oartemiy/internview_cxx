@@ -4,14 +4,15 @@
 
 #include <chrono>
 #include <string>
-#include <userver/server/handlers/exceptions.hpp>
 #include <userver/utest/utest.hpp>
 #include <userver/utils/boost_uuid7.hpp>
+
+#include "models/operation_error.hpp"
 
 namespace {
 
 using internview::services::JwtService;
-using userver::server::handlers::Unauthorized;
+using internview::models::OperationError;
 
 const std::string kSecret = "unit-test-secret";
 
@@ -49,7 +50,7 @@ TEST(JwtService, RejectsTokenSignedWithAnotherSecret) {
     const auto token =
         issuer.GenerateToken(userver::utils::generators::GenerateBoostUuidV7(), "intern", 0);
 
-    EXPECT_THROW(verifier.VerifyToken(token), Unauthorized);
+    EXPECT_THROW(verifier.VerifyToken(token), OperationError);
 }
 
 TEST(JwtService, RejectsTokenWithForeignIssuer) {
@@ -57,7 +58,7 @@ TEST(JwtService, RejectsTokenWithForeignIssuer) {
     const auto token = MakeToken(kSecret, "not-internview",
                                  std::chrono::system_clock::now() + std::chrono::hours(1));
 
-    EXPECT_THROW(service.VerifyToken(token), Unauthorized);
+    EXPECT_THROW(service.VerifyToken(token), OperationError);
 }
 
 TEST(JwtService, RejectsExpiredToken) {
@@ -65,7 +66,7 @@ TEST(JwtService, RejectsExpiredToken) {
     const auto token =
         MakeToken(kSecret, "internview", std::chrono::system_clock::now() - std::chrono::hours(1));
 
-    EXPECT_THROW(service.VerifyToken(token), Unauthorized);
+    EXPECT_THROW(service.VerifyToken(token), OperationError);
 }
 
 TEST(JwtService, RejectsUnsignedToken) {
@@ -75,14 +76,14 @@ TEST(JwtService, RejectsUnsignedToken) {
                            .set_payload_claim("user_id", jwt::claim(std::string{"x"}))
                            .sign(jwt::algorithm::none{});
 
-    EXPECT_THROW(service.VerifyToken(token), Unauthorized);
+    EXPECT_THROW(service.VerifyToken(token), OperationError);
 }
 
 TEST(JwtService, RejectsMalformedToken) {
     const JwtService service{kSecret};
 
-    EXPECT_THROW(service.VerifyToken("definitely-not-a-jwt"), Unauthorized);
-    EXPECT_THROW(service.VerifyToken("a.b.c"), Unauthorized);
+    EXPECT_THROW(service.VerifyToken("definitely-not-a-jwt"), OperationError);
+    EXPECT_THROW(service.VerifyToken("a.b.c"), OperationError);
 }
 
 TEST(JwtService, RejectsSignedTokenWithoutRequiredClaims) {
@@ -94,5 +95,5 @@ TEST(JwtService, RejectsSignedTokenWithoutRequiredClaims) {
                            .set_expires_in(std::chrono::minutes(5))
                            .sign(jwt::algorithm::hs256{kSecret});
 
-    EXPECT_THROW(service.VerifyToken(token), Unauthorized);
+    EXPECT_THROW(service.VerifyToken(token), OperationError);
 }

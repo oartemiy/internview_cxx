@@ -30,7 +30,7 @@ public:
      *
      * @param token
      * @return JWTParse
-     * @throw userver::server::handlers::Unauthorized
+     * @throw models::OperationError
      */
     JWTParse VerifyToken(const std::string& token) const;
 

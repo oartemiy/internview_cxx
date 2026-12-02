@@ -13,9 +13,12 @@ components_manager:
 
     components: # Configuring components that were registered via component_list
         server:
+            middleware-pipeline-builder: operation-error-pipeline-builder
             listener: # configuring the main listening socket...
                 port: $server-port # ...to listen on this port and...
                 task_processor: main-task-processor # ...process incoming requests on this task processor.
+
+        operation-error-pipeline-builder: {}
 
         logging:
             fs-task-processor: fs-task-processor

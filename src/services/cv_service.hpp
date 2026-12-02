@@ -1,8 +1,10 @@
 #pragma once
 
 #include <memory>
+#include <utility>
 
 #include "components/repositories/cv_repository_component.hpp"
+#include "models/operation_error.hpp"
 #include "repositories/interfaces/cv_repository.hpp"
 #include "userver/components/component_context.hpp"
 #include "utils/file.hpp"
@@ -25,7 +27,12 @@ public:
     }
 
     models::CV GetCvById(const boost::uuids::uuid& id, const boost::uuids::uuid& user_id) const {
-        return cv_repository_->GetCvById(id, user_id);
+        auto cv = cv_repository_->FindCvById(id, user_id);
+        if (!cv) {
+            throw models::OperationError(models::ErrorKind::kNotFound,
+                                         "Cv with id: " + boost::uuids::to_string(id) + " not found");
+        }
+        return std::move(*cv);
     }
 
     dto::cv::ResponseDTO UpdateCv(const internview::dto::cv::UpdateDTO& dto) const {

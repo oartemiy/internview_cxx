@@ -28,7 +28,7 @@ public:
      *
      * @param dto
      * @return dto::user::ResponseDTO
-     * @throws userver::server::handlers::ConflictError
+     * @throws models::OperationError
                std::runtime_error
      */
     internview::dto::user::ResponseDTO CreateUser(const dto::user::CreateDTO& dto) override;
@@ -37,20 +37,19 @@ public:
      * @brief Get the User By Id object
      *
      * @param id
-     * @return User
-     * @throw userver::server::handlers::ResourceNotFound
+     * @return User if found
      */
-    internview::models::User GetUserById(const boost::uuids::uuid& id) override;
+    std::optional<models::User> FindUserById(const boost::uuids::uuid& id) override;
 
     /**
      * @brief Get the User object By login
      *
      * @param login
-     * @return internview::models::User
+     * @return User if found
      */
-    internview::models::User GetUserByLogin(const std::string& login) override;
+    std::optional<models::User> FindUserByLogin(const std::string& login) override;
 
-    models::User GetUserById(const boost::uuids::uuid& id,
+    std::optional<models::User> FindUserById(const boost::uuids::uuid& id,
                             userver::storages::postgres::ClusterHostType host);
 
     std::optional<int> UpdatePasswordHash(userver::storages::postgres::Transaction& trx,
@@ -62,8 +61,7 @@ public:
      *
      * @param dto
      * @return dto::user::ResponseDTO
-     * @throws userver::server::handlers::ConflictError
-               userver::server::handlers::ResourceNotFound
+     * @throws models::OperationError
      */
     internview::dto::user::ResponseDTO UpdateUser(
         const internview::dto::user::UpdateDTO& dto) override;
@@ -72,8 +70,7 @@ public:
      * @brief Delete the User object
      *
      * @param dto
-     * @throws userver::server::handlers::ClientError
-               userver::server::handlers::ResourceNotFound
+     * @throws models::OperationError
      */
     void DeleteUser(const dto::user::DeleteDTO& dto) override;
 
@@ -82,7 +79,7 @@ public:
      *
      * @param id
      * @param description
-     * @throws userver::server::handlers::ClientError
+     * @throws models::OperationError
                std::runtime_error
      */
     void UploadProfilePic(const boost::uuids::uuid& id,
@@ -94,13 +91,15 @@ public:
      * @param id
      * @return std::optional<std::pair<std::string, std::string>> 'key, which ends with file
      extension; 'file_data
-     * @throws userver::server::handlers::ResourceNotFound
+     * @throws models::OperationError
                std::runtime_error
      */
     std::optional<std::pair<std::string, std::string>> GetProfilePic(
         const boost::uuids::uuid& id) override;
 
 private:
+    models::User RequireUserById(const boost::uuids::uuid& id);
+
     userver::engine::TaskProcessor& crypto_tp_;
     userver::storages::postgres::ClusterPtr pg_cluster_;
     std::shared_ptr<internview::storages::interfaces::IFileStorage> img_storage_;

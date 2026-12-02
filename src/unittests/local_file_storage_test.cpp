@@ -4,14 +4,14 @@
 #include <userver/fs/blocking/read.hpp>
 #include <userver/fs/blocking/temp_directory.hpp>
 #include <userver/fs/blocking/write.hpp>
-#include <userver/server/handlers/exceptions.hpp>
+#include "models/operation_error.hpp"
 #include <userver/server/http/form_data_arg.hpp>
 #include <userver/utest/utest.hpp>
 
 namespace {
 
 using internview::storages::local::LocalFileStorage;
-using userver::server::handlers::ClientError;
+using internview::models::OperationError;
 
 userver::server::http::FormDataArg MakeArg(std::string_view data, std::string filename) {
     userver::server::http::FormDataArg arg;
@@ -82,15 +82,15 @@ UTEST_F(LocalFileStorageTest, GeneratesUniqueKeys) {
 UTEST_F(LocalFileStorageTest, RejectsFileWithoutExtension) {
     auto storage = MakeStorage();
 
-    EXPECT_THROW(storage.Save(MakeArg("data", "avatar")), ClientError);
+    EXPECT_THROW(storage.Save(MakeArg("data", "avatar")), OperationError);
 }
 
 UTEST_F(LocalFileStorageTest, RejectsUnsupportedExtension) {
     auto storage = MakeStorage();
 
-    EXPECT_THROW(storage.Save(MakeArg("data", "script.exe")), ClientError);
-    EXPECT_THROW(storage.Save(MakeArg("data", "avatar.png.exe")), ClientError);
-    EXPECT_THROW(storage.Save(MakeArg("data", "cv.pdf")), ClientError);
+    EXPECT_THROW(storage.Save(MakeArg("data", "script.exe")), OperationError);
+    EXPECT_THROW(storage.Save(MakeArg("data", "avatar.png.exe")), OperationError);
+    EXPECT_THROW(storage.Save(MakeArg("data", "cv.pdf")), OperationError);
 }
 
 UTEST_F(LocalFileStorageTest, LoadOfMissingKeyThrows) {

@@ -2,7 +2,7 @@
 
 #include "components/storages/pdf_storage_component.hpp"
 #include "cv_repository_queries/sql_queries.hpp"
-#include "userver/server/handlers/exceptions.hpp"
+#include "models/operation_error.hpp"
 #include "userver/storages/postgres/cluster.hpp"
 #include "userver/storages/postgres/component.hpp"
 #include "userver/utils/boost_uuid7.hpp"
@@ -30,11 +30,11 @@ dto::cv::ResponseDTO PostgresCvRepository::CreateCv(const dto::cv::CreateDTO& dt
                                          dto.cv_pdf, created_at,  created_at};
         return resp_dto;
     } catch (userver::storages::postgres::UniqueViolation& e) {
-        throw userver::server::handlers::ConflictError(userver::formats::json::MakeObject(
-            "message", "Title: " + dto.title + " has already taken, rename cv"));
+        throw models::OperationError(models::ErrorKind::kConflict,
+                                     "Title: " + dto.title + " has already taken, rename cv");
     } catch (userver::storages::postgres::ForeignKeyViolation& e) {
-        throw userver::server::handlers::ConflictError(userver::formats::json::MakeObject(
-            "message", "This intern does not exists. Check authrization"));
+        throw models::OperationError(models::ErrorKind::kConflict,
+                                     "This intern does not exists. Check authrization");
     }
 }
 
@@ -49,18 +49,17 @@ std::vector<models::CV> PostgresCvRepository::GetUserCvs(const boost::uuids::uui
         }
         return res_vec;
     } catch (userver::storages::postgres::ForeignKeyViolation& e) {
-        throw userver::server::handlers::ResourceNotFound(
-            userver::formats::json::MakeObject("message", "This user does not exists"));
+        throw models::OperationError(models::ErrorKind::kNotFound, "This user does not exists");
     }
 }
 
-models::CV PostgresCvRepository::GetCvById(const boost::uuids::uuid& id,
+models::CV PostgresCvRepository::RequireCvById(const boost::uuids::uuid& id,
                                         const boost::uuids::uuid& user_id) {
     auto cv = FindCvById(id, user_id);
     if (!cv) {
         // NOTE: the same answer for "does not exist" and "belongs to another user"
-        throw userver::server::handlers::ResourceNotFound(userver::formats::json::MakeObject(
-            "message", "Cv with id: " + boost::uuids::to_string(id) + " not found"));
+        throw models::OperationError(models::ErrorKind::kNotFound,
+                                     "Cv with id: " + boost::uuids::to_string(id) + " not found");
     }
     return std::move(*cv);
 }
@@ -75,10 +74,10 @@ std::optional<models::CV> PostgresCvRepository::FindCvById(
 dto::cv::ResponseDTO PostgresCvRepository::UpdateCv(const internview::dto::cv::UpdateDTO& dto) {
     if (!dto.has_cv_pdf_in_request && !dto.has_description_in_request &&
         !dto.has_title_in_request) {
-        throw userver::server::handlers::ClientError(userver::formats::json::MakeObject(
-            "message", "Empty request data body. Nothing to update"));
+        throw models::OperationError(models::ErrorKind::kInvalidInput,
+                                     "Empty request data body. Nothing to update");
     }
-    auto model = GetCvById(dto.id, dto.user_id);
+    auto model = RequireCvById(dto.id, dto.user_id);
     auto old_cv_pdf = model.cv_pdf;
     int count_changes = 0;
 
@@ -95,12 +94,10 @@ dto::cv::ResponseDTO PostgresCvRepository::UpdateCv(const internview::dto::cv::U
         ++count_changes;
     }
     if (count_changes == 0) {
-        throw userver::server::handlers::ClientError(
-            userver::formats::json::MakeObject("message", "Nothing to update"));
+        throw models::OperationError(models::ErrorKind::kInvalidInput, "Nothing to update");
     }
     if (model.title.empty()) {
-        throw userver::server::handlers::ClientError(
-            userver::formats::json::MakeObject("message", "Title must not be empty"));
+        throw models::OperationError(models::ErrorKind::kInvalidInput, "Title must not be empty");
     }
 
     try {
@@ -114,22 +111,21 @@ dto::cv::ResponseDTO PostgresCvRepository::UpdateCv(const internview::dto::cv::U
         return {dto.id,       dto.user_id,      model.title, model.description,
                 model.cv_pdf, model.created_at, updated_at};
     } catch (userver::storages::postgres::UniqueViolation& e) {
-        throw userver::server::handlers::ConflictError(userver::formats::json::MakeObject(
-            "message", "Cv may not exists or title has already taken in user's cvs"));
+        throw models::OperationError(models::ErrorKind::kConflict,
+                                     "Cv may not exists or title has already taken in user's cvs");
     } catch (userver::storages::postgres::ForeignKeyViolation& e) {
-        throw userver::server::handlers::ConflictError(userver::formats::json::MakeObject(
-            "message", "This intern does not exists. Check authrization"));
+        throw models::OperationError(models::ErrorKind::kConflict,
+                                     "This intern does not exists. Check authrization");
     }
 }
 
 void PostgresCvRepository::DeleteCv(const boost::uuids::uuid& id, const boost::uuids::uuid& user_id) {
-    auto cv_model = GetCvById(id, user_id);
+    auto cv_model = RequireCvById(id, user_id);
 
     auto pg_res = pg_cluster_->Execute(userver::storages::postgres::ClusterHostType::kMaster,
                                        cv_repository_queries::sql::kDeleteCv, id, user_id);
     if (pg_res.IsEmpty()) {
-        throw userver::server::handlers::ResourceNotFound(
-            userver::formats::json::MakeObject("message", "Invalid id or user_id"));
+        throw models::OperationError(models::ErrorKind::kNotFound, "Invalid id or user_id");
     }
     if (cv_model.cv_pdf != std::nullopt) {
         pdf_storage_->Delete(*cv_model.cv_pdf);
@@ -139,7 +135,7 @@ void PostgresCvRepository::DeleteCv(const boost::uuids::uuid& id, const boost::u
 void PostgresCvRepository::UploadCvPdf(const boost::uuids::uuid& id, const boost::uuids::uuid& user_id,
                                     const utils::File& file) {
 
-    auto cv_model = GetCvById(id, user_id);
+    auto cv_model = RequireCvById(id, user_id);
 
     if (cv_model.cv_pdf != std::nullopt) {
         pdf_storage_->Delete(*cv_model.cv_pdf);
@@ -151,7 +147,7 @@ void PostgresCvRepository::UploadCvPdf(const boost::uuids::uuid& id, const boost
 
 std::optional<std::pair<std::string, std::string>> PostgresCvRepository::GetCvPdf(
     const boost::uuids::uuid& id, const boost::uuids::uuid& user_id) {
-    auto cv_model = GetCvById(id, user_id);
+    auto cv_model = RequireCvById(id, user_id);
     if (!cv_model.cv_pdf) {
         return std::nullopt;
     }

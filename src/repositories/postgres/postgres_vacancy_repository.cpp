@@ -1,11 +1,9 @@
 #include "postgres_vacancy_repository.hpp"
 
-#include "userver/formats/json/inline.hpp"
-#include "userver/server/handlers/exceptions.hpp"
+#include "models/operation_error.hpp"
 #include "userver/storages/postgres/cluster.hpp"
 #include "userver/storages/postgres/component.hpp"
 #include "userver/utils/boost_uuid7.hpp"
-#include "utils/exceptions.hpp"
 #include "vacancy_repository_queries/sql_queries.hpp"
 
 namespace internview::repositories::postgres {
@@ -29,11 +27,11 @@ internview::models::Vacancy PostgresVacancyRepository::CreateVacancy(
 
         return pg_res.AsSingleRow<models::Vacancy>(userver::storages::postgres::kRowTag);
     } catch (userver::storages::postgres::UniqueViolation& e) {
-        throw userver::server::handlers::ConflictError(userver::formats::json::MakeObject(
-            "message", "You have already taken this title. Use another one"));
+        throw models::OperationError(models::ErrorKind::kConflict,
+                                     "You have already taken this title. Use another one");
     } catch (userver::storages::postgres::ForeignKeyViolation& e) {
-        throw userver::server::handlers::ClientError(userver::formats::json::MakeObject(
-            "message", "This recruiter does not exists. Check authorization"));
+        throw models::OperationError(models::ErrorKind::kInvalidInput,
+                                     "This recruiter does not exists. Check authorization");
     }
 }
 
@@ -50,17 +48,10 @@ std::vector<internview::models::Vacancy> PostgresVacancyRepository::GetVacancies
     return vec;
 }
 
-internview::models::Vacancy PostgresVacancyRepository::GetVacancyById(const boost::uuids::uuid& id) {
-    auto pg_res = pg_cluster_->Execute(userver::v3_1::storages::postgres::ClusterHostType::kSlave,
-                                       vacancy_repository_queries::sql::kGetVacancyById, id);
-
-    if (pg_res.IsEmpty()) {
-        throw userver::server::handlers::ResourceNotFound(userver::formats::json::MakeObject(
-            "message", "Vacancy with id: " + boost::uuids::to_string(id) + " does not exists"));
-    }
-    auto vacancy = pg_res.AsSingleRow<models::Vacancy>(userver::v3_1::storages::postgres::kRowTag);
-
-    return vacancy;
+std::optional<models::Vacancy> PostgresVacancyRepository::FindVacancyById(const boost::uuids::uuid& id) {
+    const auto result = pg_cluster_->Execute(userver::storages::postgres::ClusterHostType::kSlave,
+                                            vacancy_repository_queries::sql::kGetVacancyById, id);
+    return result.AsOptionalSingleRow<models::Vacancy>(userver::storages::postgres::kRowTag);
 }
 
 std::vector<internview::models::Vacancy> PostgresVacancyRepository::GetRecruiterVacancies(
@@ -78,13 +69,19 @@ std::vector<internview::models::Vacancy> PostgresVacancyRepository::GetRecruiter
 
 internview::models::Vacancy PostgresVacancyRepository::UpdateVacancy(
     const dto::vacancy::UpdateDTO& dto) {
-    auto model = GetVacancyById(dto.id);
+    auto vacancy = FindVacancyById(dto.id);
+    if (!vacancy) {
+        throw models::OperationError(
+            models::ErrorKind::kNotFound,
+            "Vacancy with id: " + boost::uuids::to_string(dto.id) + " does not exists");
+    }
+    auto& model = *vacancy;
     if (!dto.has_description_in_request_json && !dto.has_experience_level_in_request_json &&
         !dto.has_location_in_request_json && !dto.has_requirements_in_request_json &&
         !dto.has_salary_range_in_request_json && !dto.has_title_in_request_json &&
         !dto.has_work_mode_in_request_json) {
-        throw userver::server::handlers::ClientError(userver::formats::json::MakeObject(
-            "message", "Empty request data body. Nothing to update"));
+        throw models::OperationError(models::ErrorKind::kInvalidInput,
+                                     "Empty request data body. Nothing to update");
     }
     int count_changes = 0;
     if (dto.has_title_in_request_json && model.title != dto.title) {
@@ -117,8 +114,7 @@ internview::models::Vacancy PostgresVacancyRepository::UpdateVacancy(
         ++count_changes;
     }
     if (count_changes == 0) {
-        throw userver::server::handlers::ClientError(
-            userver::formats::json::MakeObject("message", "Nothing to update"));
+        throw models::OperationError(models::ErrorKind::kInvalidInput, "Nothing to update");
     }
     try {
         auto pg_res = pg_cluster_->Execute(
@@ -127,17 +123,17 @@ internview::models::Vacancy PostgresVacancyRepository::UpdateVacancy(
             model.description, model.requirements, model.salary_range, model.location,
             model.work_mode, model.experience_level);
         if (pg_res.IsEmpty()) {
-            throw internview::utils::Forbidden(userver::formats::json::MakeObject(
-                "message", "This vacancy does not belongs to you"));
+            throw models::OperationError(models::ErrorKind::kAccessDenied,
+                                         "This vacancy does not belongs to you");
         }
         // NOTE: return the row after UPDATE, it has fresh updated_at
         return pg_res.AsSingleRow<models::Vacancy>(userver::storages::postgres::kRowTag);
     } catch (userver::storages::postgres::UniqueViolation& e) {
-        throw userver::server::handlers::ConflictError(userver::formats::json::MakeObject(
-            "message", "You have already taken this title. Use another one"));
+        throw models::OperationError(models::ErrorKind::kConflict,
+                                     "You have already taken this title. Use another one");
     } catch (userver::storages::postgres::ForeignKeyViolation& e) {
-        throw userver::server::handlers::ClientError(userver::formats::json::MakeObject(
-            "message", "This recruiter does not exists. Check authorization"));
+        throw models::OperationError(models::ErrorKind::kInvalidInput,
+                                     "This recruiter does not exists. Check authorization");
     }
 }
 
@@ -147,8 +143,8 @@ void PostgresVacancyRepository::DeleteVacancy(const boost::uuids::uuid& id,
         pg_cluster_->Execute(userver::storages::postgres::ClusterHostType::kMaster,
                              vacancy_repository_queries::sql::kDeleteVacancy, id, recruiter_id);
     if (pg_res.IsEmpty()) {
-        throw userver::server::handlers::ResourceNotFound(userver::formats::json::MakeObject(
-            "message", "Vacancy with id " + boost::uuids::to_string(id) + " does not exists"));
+        throw models::OperationError(models::ErrorKind::kNotFound,
+                                     "Vacancy with id " + boost::uuids::to_string(id) + " does not exists");
     }
 }
 
@@ -159,13 +155,13 @@ internview::models::Vacancy PostgresVacancyRepository::ToggleVacancy(
             pg_cluster_->Execute(userver::v3_1::storages::postgres::ClusterHostType::kMaster,
                                  vacancy_repository_queries::sql::kToggleVacancy, id, recruiter_id);
         if (pg_res.IsEmpty()) {
-            throw userver::server::handlers::ResourceNotFound(userver::formats::json::MakeObject(
-                "message", "Vacancy with id " + boost::uuids::to_string(id) + " does not exists"));
+            throw models::OperationError(models::ErrorKind::kNotFound,
+                                         "Vacancy with id " + boost::uuids::to_string(id) + " does not exists");
         }
         return pg_res.AsSingleRow<models::Vacancy>(userver::v3_1::storages::postgres::kRowTag);
     } catch (userver::storages::postgres::ForeignKeyViolation& e) {
-        throw userver::server::handlers::ClientError(userver::formats::json::MakeObject(
-            "message", "This recruiter does not exists. Check authorization"));
+        throw models::OperationError(models::ErrorKind::kInvalidInput,
+                                     "This recruiter does not exists. Check authorization");
     }
 }
 

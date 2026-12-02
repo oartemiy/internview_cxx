@@ -11,7 +11,7 @@ public:
     MOCK_METHOD(models::Vacancy, CreateVacancy, (const dto::vacancy::CreateDTO& dto), (override));
     MOCK_METHOD(std::vector<models::Vacancy>, GetVacancies, (const dto::vacancy::GetDTO& dto),
                 (override));
-    MOCK_METHOD(models::Vacancy, GetVacancyById, (const boost::uuids::uuid& id), (override));
+    MOCK_METHOD(std::optional<models::Vacancy>, FindVacancyById, (const boost::uuids::uuid& id), (override));
     MOCK_METHOD(std::vector<models::Vacancy>, GetRecruiterVacancies,
                 (const boost::uuids::uuid& recruiter_id), (override));
     MOCK_METHOD(models::Vacancy, UpdateVacancy, (const dto::vacancy::UpdateDTO& dto), (override));

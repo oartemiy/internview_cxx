@@ -25,7 +25,7 @@ public:
      *
      * @param dto
      * @return dto::cv::ResponseDTO
-     * @throw userver::server::handlers::ConflictError
+     * @throw models::OperationError
      */
     dto::cv::ResponseDTO CreateCv(const dto::cv::CreateDTO& dto) override;
 
@@ -34,7 +34,7 @@ public:
      *
      * @param user_id
      * @return std::vector<internview::models::CV>
-     * @throw userver::server::handlers::ResourceNotFound
+     * @throw models::OperationError
      */
     std::vector<models::CV> GetUserCvs(const boost::uuids::uuid& user_id) override;
 
@@ -43,10 +43,8 @@ public:
      *
      * @param id
      * @param user_id
-     * @return internview::models::CV
+     * @return CV if found for this user
      */
-    models::CV GetCvById(const boost::uuids::uuid& id, const boost::uuids::uuid& user_id) override;
-
     std::optional<models::CV> FindCvById(const boost::uuids::uuid& id,
                                         const boost::uuids::uuid& user_id) override;
 
@@ -55,7 +53,7 @@ public:
      *
      * @param dto
      * @return internview::dto::cv::ResponseDTO
-     * @throw userver::server::handlers::ClientError
+     * @throw models::OperationError
      */
     dto::cv::ResponseDTO UpdateCv(const internview::dto::cv::UpdateDTO& dto) override;
 
@@ -64,7 +62,7 @@ public:
      *
      * @param id
      * @param user_id
-     * @throw userver::server::handlers::ClientError
+     * @throw models::OperationError
      */
     void DeleteCv(const boost::uuids::uuid& id, const boost::uuids::uuid& user_id) override;
 
@@ -74,7 +72,7 @@ public:
      * @param id
      * @param user_id
      * @param file_arg
-     * @throw userver::server::handlers::ClientError
+     * @throw models::OperationError
      */
     void UploadCvPdf(const boost::uuids::uuid& id, const boost::uuids::uuid& user_id,
                      const utils::File& file) override;
@@ -90,6 +88,8 @@ public:
         const boost::uuids::uuid& id, const boost::uuids::uuid& user_id) override;
 
 private:
+    models::CV RequireCvById(const boost::uuids::uuid& id, const boost::uuids::uuid& user_id);
+
     userver::storages::postgres::ClusterPtr pg_cluster_;
     std::shared_ptr<internview::storages::interfaces::IFileStorage> pdf_storage_;
 };

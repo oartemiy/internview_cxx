@@ -9,6 +9,7 @@
 #include <string_view>
 #include <vector>
 
+#include "handlers/http_error.hpp"
 #include "services/auth_service.hpp"
 #include "userver/components/component_config.hpp"
 #include "userver/components/component_context.hpp"
@@ -23,7 +24,6 @@
 #include "userver/server/http/http_status.hpp"
 #include "userver/server/request/request_context.hpp"
 #include "userver/utils/text_light.hpp"
-#include "utils/exceptions.hpp"
 
 namespace internview::handlers {
 
@@ -44,7 +44,6 @@ using userver::server::request::RequestContext;
 using userver::server::handlers::ClientError;
 using userver::server::handlers::ConflictError;
 using userver::server::handlers::ResourceNotFound;
-using internview::utils::Forbidden;
 
 using AuthResult = internview::services::AuthService::AuthResult;
 

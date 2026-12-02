@@ -16,7 +16,7 @@ public:
                            std::shared_ptr<PostgresUserRepository> users,
                            std::shared_ptr<PostgresRefreshTokenRepository> refresh_tokens);
 
-    models::User GetUserForPasswordChange(const boost::uuids::uuid& user_id) override;
+    std::optional<models::User> FindUserForPasswordChange(const boost::uuids::uuid& user_id) override;
 
     std::optional<int> ChangePasswordAndRevokeTokens(
         const boost::uuids::uuid& user_id, int expected_version,

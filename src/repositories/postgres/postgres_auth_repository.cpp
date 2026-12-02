@@ -17,8 +17,8 @@ PostgresAuthRepository::PostgresAuthRepository(
       users_(std::move(users)),
       refresh_tokens_(std::move(refresh_tokens)) {}
 
-models::User PostgresAuthRepository::GetUserForPasswordChange(const boost::uuids::uuid& user_id) {
-    return users_->GetUserById(user_id, pg::ClusterHostType::kMaster);
+std::optional<models::User> PostgresAuthRepository::FindUserForPasswordChange(const boost::uuids::uuid& user_id) {
+    return users_->FindUserById(user_id, pg::ClusterHostType::kMaster);
 }
 
 std::optional<int> PostgresAuthRepository::ChangePasswordAndRevokeTokens(

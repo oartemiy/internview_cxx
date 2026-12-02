@@ -5,8 +5,8 @@
 #include <chrono>
 #include <exception>
 #include <string>
-#include <userver/server/handlers/exceptions.hpp>
 
+#include "models/operation_error.hpp"
 #include "jwt-cpp/traits/kazuho-picojson/defaults.h"
 
 namespace internview::services {
@@ -53,8 +53,8 @@ JwtService::JWTParse JwtService::VerifyToken(const std::string& token) const {
         return {user_id, std::move(user_role_str), password_version};
     } catch (std::exception& e) {
         // malformed token, bad signature, expired token or missing/invalid claims
-        throw userver::server::handlers::Unauthorized(userver::formats::json::MakeObject(
-            "message", "Unauthorized: Invalid JWT token or expired token"));
+        throw models::OperationError(models::ErrorKind::kInvalidAccessToken,
+                                     "Unauthorized: Invalid JWT token or expired token");
     }
 }
 

@@ -132,11 +132,21 @@ async def test_login_wrong_password(service_client, register):
     await register('intern', login='bob', password='password123')
     response = await service_client.post('/auth/login', json={'login': 'bob', 'password': 'wrong-password'})
     assert response.status == 401
+    assert response.json() == {
+        'code': '401',
+        'message': 'Unauthorized',
+        'details': {'message': 'Invalid login or password'},
+    }
 
 
 async def test_login_unknown_user(service_client):
     response = await service_client.post('/auth/login', json={'login': 'ghost', 'password': 'password123'})
     assert response.status == 401
+    assert response.json() == {
+        'code': '401',
+        'message': 'Unauthorized',
+        'details': {'message': 'Invalid login or password'},
+    }
 
 
 async def test_refresh_tokens_are_stored_hashed(service_client, register, pgsql):
@@ -154,11 +164,21 @@ async def test_refresh_tokens_are_stored_hashed(service_client, register, pgsql)
 async def test_protected_endpoint_without_token(service_client):
     response = await service_client.get('/users/me')
     assert response.status == 401
+    assert response.json() == {
+        'code': '401',
+        'message': 'Unauthorized',
+        'details': {'message': 'No authorization'},
+    }
 
 
 async def test_protected_endpoint_with_non_bearer_scheme(service_client):
     response = await service_client.get('/users/me', headers={'Authorization': 'Basic YWxpY2U6cGFzcw=='})
     assert response.status == 401
+    assert response.json() == {
+        'code': '401',
+        'message': 'Unauthorized',
+        'details': {'message': 'Invalid authorization type'},
+    }
 
 
 def _make_hs256_jwt(payload, secret):

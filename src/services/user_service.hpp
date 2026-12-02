@@ -1,8 +1,10 @@
 #pragma once
 
 #include <memory>
+#include <utility>
 
 #include "components/repositories/user_repository_component.hpp"
+#include "models/operation_error.hpp"
 #include "repositories/interfaces/user_repository.hpp"
 #include "userver/components/component_config.hpp"
 #include "userver/components/component_context.hpp"
@@ -19,11 +21,12 @@ public:
     }
 
     internview::models::User GetUserById(const boost::uuids::uuid& id) const {
-        return user_repository_->GetUserById(id);
-    }
-
-    internview::models::User GetUserByLogin(const std::string& login) const {
-        return user_repository_->GetUserByLogin(login);
+        auto user = user_repository_->FindUserById(id);
+        if (!user) {
+            throw models::OperationError(models::ErrorKind::kNotFound,
+                                         "User with id: " + boost::uuids::to_string(id) + " not found");
+        }
+        return std::move(*user);
     }
 
     dto::user::ResponseDTO UpdateUser(const dto::user::UpdateDTO& dto) const {

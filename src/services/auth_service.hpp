@@ -41,13 +41,13 @@ public:
                 userver::engine::TaskProcessor& crypto_tp);
 
     /**
-     * @brief Check authoriation
+     * @brief Verifies an access token and checks its password version
      *
-     * @param http_auth_header
+     * @param token
      * @return AuthResult
-     * @throw userver::server::handlers::Unauthorized
+     * @throw models::OperationError
      */
-    AuthResult CheckAuthorization(const std::string& http_auth_header);
+    AuthResult VerifyAccessToken(std::string token);
 
     /**
      * @brief Generated JWT token
@@ -99,8 +99,7 @@ public:
      *
      * @param user_id
      * @param password
-     * @throws userver::server::handlers::ResourceNotFound
-               internview::utils::Forbidden
+     * @throws models::OperationError
      */
     void CheckPassword(const boost::uuids::uuid& user_id, const std::string& password) const;
 
@@ -109,7 +108,7 @@ public:
      *
      * @param dto
      * @return dto::user::ResponseDTO
-     * @throws userver::server::handlers::Unauthorized
+     * @throws models::OperationError
      */
     internview::dto::user::ResponseDTO Login(const internview::dto::user::LoginDTO& dto);
 
@@ -117,8 +116,7 @@ public:
      * @brief Change user's password
      *
      * @param dto
-     * @throws userver::server::handlers::ResourceNotFound
-               internview::utils::Forbidden
+     * @throws models::OperationError
      */
     void ChangePassword(const dto::user::ChangePasswordDTO& dto);
 
@@ -127,7 +125,7 @@ public:
      *
      * @param dto
      * @return dto::user::ResponseDTO
-     * @throws userver::server::handlers::ConflictError
+     * @throws models::OperationError
                std::runtime_error
      */
     dto::user::ResponseDTO Register(const internview::dto::user::RegisterDTO& dto);

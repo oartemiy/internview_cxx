@@ -38,6 +38,7 @@
 #include "handlers/files/handler_profile_pic_get.hpp"
 #include "handlers/files/handler_profile_pic_get_for_recruiter.hpp"
 #include "handlers/files/handler_profile_pic_post.hpp"
+#include "handlers/operation_error_middleware.hpp"
 #include "handlers/status/handler_status_get.hpp"
 #include "handlers/user/handler_user_delete.hpp"
 #include "handlers/user/handler_user_get.hpp"
@@ -64,6 +65,8 @@ int main(int argc, char* argv[]) {
     auto component_list =
         userver::components::MinimalServerComponentList()
             .Append<userver::server::handlers::Ping>()
+            .Append<internview::handlers::OperationErrorMiddlewareFactory>()
+            .Append<internview::handlers::OperationErrorPipelineBuilder>()
             .Append<userver::components::TestsuiteSupport>()
             .AppendComponentList(userver::clients::http::ComponentList())
             .Append<userver::clients::dns::Component>()

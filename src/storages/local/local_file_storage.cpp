@@ -7,10 +7,10 @@
 #include <utility>
 #include <vector>
 
+#include "models/operation_error.hpp"
 #include "userver/fs/read.hpp"
 #include "userver/fs/write.hpp"
 #include "userver/logging/log.hpp"
-#include "userver/server/handlers/exceptions.hpp"
 #include "userver/utils/uuid4.hpp"
 
 namespace internview::storages::local {
@@ -29,17 +29,16 @@ std::string LocalFileStorage::GenerateFileKey(const utils::File& file) {
     std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
     if (ext.empty()) {
         LOG_WARNING() << "Empty extension";
-        throw userver::server::handlers::ClientError(
-
-            userver::formats::json::MakeObject("message", "Empty file extension"));
+        throw models::OperationError(models::ErrorKind::kInvalidFileExtension,
+                                     "Empty file extension");
     }
     if (auto it = std::ranges::find(supported_extensions_, ext);
         it == supported_extensions_.end()) {
         // TODO: add more info
         LOG_WARNING() << "Invalid extension";
 
-        throw userver::server::handlers::ClientError(
-            userver::formats::json::MakeObject("message", "Invalid file extension"));
+        throw models::OperationError(models::ErrorKind::kInvalidFileExtension,
+                                     "Invalid file extension");
     }
     std::string id = userver::utils::generators::GenerateUuid();
     std::string name = id + ext;

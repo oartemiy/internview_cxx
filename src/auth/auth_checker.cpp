@@ -1,8 +1,10 @@
 #include "auth_checker.hpp"
 
 #include <memory>
+#include <string_view>
 
 #include "components/services/auth_service_component.hpp"
+#include "handlers/http_error.hpp"
 #include "services/auth_service.hpp"
 #include "userver/http/common_headers.hpp"
 #include "userver/server/handlers/auth/auth_checker_base.hpp"
@@ -17,9 +19,25 @@ JwtAuthChecker::JwtAuthChecker(std::shared_ptr<services::AuthService> auth_servi
 AuthCheckResult JwtAuthChecker::CheckAuth(const userver::server::http::HttpRequest& request,
                                           userver::server::request::RequestContext& context) const {
     const auto& auth_header = request.GetHeader(userver::http::headers::kAuthorization);
-    auto auth_res = auth_service_->CheckAuthorization(auth_header);
+    using userver::formats::json::MakeObject;
+    using userver::server::handlers::Unauthorized;
+    constexpr std::string_view bearer_prefix = "Bearer ";
+    if (auth_header.empty()) {
+        throw Unauthorized(MakeObject("message", "No authorization"));
+    }
+    if (!auth_header.starts_with(bearer_prefix)) {
+        throw Unauthorized(MakeObject("message", "Invalid authorization type"));
+    }
+    if (auth_header.size() == bearer_prefix.size()) {
+        throw Unauthorized(MakeObject("message", "Empty JWT token"));
+    }
 
-    context.SetUserData(auth_res);
+    try {
+        auto auth_result = auth_service_->VerifyAccessToken(auth_header.substr(bearer_prefix.size()));
+        context.SetUserData(std::move(auth_result));
+    } catch (const models::OperationError& error) {
+        handlers::ThrowHttpError(error);
+    }
 
     return AuthCheckResult{};
 }

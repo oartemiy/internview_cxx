@@ -26,7 +26,7 @@ public:
      *
      * @param dto
      * @return models::Application
-     * @throw userver::server::handlers::ClientError
+     * @throw models::OperationError
      */
     models::Application CreateApplication(const dto::application::CreateDTO& dto) override;
 
@@ -70,7 +70,7 @@ public:
      *
      * @param dto
      * @return models::Application
-     * @throw models::ApplicationUpdateError
+     * @throw models::OperationError
      */
     models::Application UpdateApplication(const dto::application::UpdateDTO& dto) override;
 
@@ -78,7 +78,7 @@ public:
      * @brief Delete Application object
      *
      * @param intern_id
-     * @throw userver::server::handlers::ClientError
+     * @throw models::OperationError
      */
     void DeleteApplication(const boost::uuids::uuid& id,
                            const boost::uuids::uuid& intern_id) override;
@@ -98,10 +98,9 @@ public:
      *
      * @param cv_id
      * @param recruiter_id
-     * @return boost::uuids::uuid
-     * @throw userver::server::handlers::ClientError
+     * @return Intern ID if the recruiter has access to the CV
      */
-    boost::uuids::uuid GetInternIdByCv(const boost::uuids::uuid& cv_id,
+    std::optional<boost::uuids::uuid> FindInternIdByCv(const boost::uuids::uuid& cv_id,
                                        const boost::uuids::uuid& recruiter_id) override;
 
 private:

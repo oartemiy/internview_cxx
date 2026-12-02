@@ -11,7 +11,7 @@ class IAuthRepository {
 public:
     virtual ~IAuthRepository() = default;
 
-    virtual models::User GetUserForPasswordChange(const boost::uuids::uuid& user_id) = 0;
+    virtual std::optional<models::User> FindUserForPasswordChange(const boost::uuids::uuid& user_id) = 0;
 
     // Returns the committed password version, or nullopt if the expected version no longer matches.
     virtual std::optional<int> ChangePasswordAndRevokeTokens(

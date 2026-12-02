@@ -8,14 +8,13 @@
 #include "components/repositories/auth_repository_component.hpp"
 #include "components/repositories/refresh_token_repository_component.hpp"
 #include "components/repositories/user_repository_component.hpp"
+#include "models/operation_error.hpp"
 #include "models/user.hpp"
 #include "userver/crypto/base64.hpp"
 #include "userver/crypto/hash.hpp"
 #include "userver/crypto/random.hpp"
 #include "userver/formats/json/value.hpp"
-#include "userver/server/handlers/exceptions.hpp"
 #include "userver/utils/boost_uuid7.hpp"
-#include "utils/exceptions.hpp"
 #include "utils/password.hpp"
 
 namespace internview::services {
@@ -53,32 +52,14 @@ AuthService::AuthService(
     cache_.SetMaxLifetime(std::chrono::minutes(30));  // = access_token_lifetime
 }
 
-AuthService::AuthResult AuthService::CheckAuthorization(const std::string& http_auth_header) {
-    if (http_auth_header.empty()) {
-        throw userver::server::handlers::Unauthorized(
-            userver::formats::json::MakeObject("message", "No authorization"));
-    }
-    if (!http_auth_header.starts_with("Bearer ")) {
-        throw userver::server::handlers::Unauthorized(
-            userver::formats::json::MakeObject("message", "Invalid authorization type"));
-    }
-    std::string token = http_auth_header.substr(7);
-    if (token.empty()) {
-        throw userver::server::handlers::Unauthorized(
-            userver::formats::json::MakeObject("message", "Empty JWT token"));
-    }
+AuthService::AuthResult AuthService::VerifyAccessToken(std::string token) {
     auto [id, role, version] = jwt_service_.VerifyToken(token);
-    auto auth_cache_info = cache_.GetOptionalNoUpdate(id);
-    if (!auth_cache_info) {
-        return {token, id, role};
-    } else {
-        if (auth_cache_info->password_version == version) {
-            return {std::move(token), id, std::move(role)};
-        } else {
-            throw userver::server::handlers::Unauthorized(userver::formats::json::MakeObject(
-                "message", "User has changed password, this access token has expired"));
-        }
+    const auto auth_cache_info = cache_.GetOptionalNoUpdate(id);
+    if (auth_cache_info && auth_cache_info->password_version != version) {
+        throw models::OperationError(models::ErrorKind::kInvalidAccessToken,
+                                     "User has changed password, this access token has expired");
     }
+    return {std::move(token), id, std::move(role)};
 }
 
 std::string AuthService::GenerateRefreshToken(const boost::uuids::uuid& user_id) const {
@@ -117,31 +98,24 @@ bool AuthService::VerifyPasswordAsync(const std::string& password,
 
 void AuthService::CheckPassword(const boost::uuids::uuid& user_id,
                                 const std::string& password) const {
-    const auto user = user_repository_->GetUserById(user_id);
-    if (!VerifyPasswordAsync(password, user.password_hash)) {
-        throw internview::utils::Forbidden(
-            userver::formats::json::MakeObject("message", "Password is incorrect"));
+    const auto user = user_repository_->FindUserById(user_id);
+    if (!user) {
+        throw models::OperationError(models::ErrorKind::kNotFound,
+                                     "User with id: " + boost::uuids::to_string(user_id) + " not found");
+    }
+    if (!VerifyPasswordAsync(password, user->password_hash)) {
+        throw models::OperationError(models::ErrorKind::kIncorrectPassword,
+                                     "Password is incorrect");
     }
 }
 
 internview::dto::user::ResponseDTO AuthService::Login(const internview::dto::user::LoginDTO& dto) {
-    // NOTE: the same error for unknown login and wrong password, do not leak existing logins
-    const auto invalid_credentials = [] {
-        return userver::server::handlers::Unauthorized(
-            userver::formats::json::MakeObject("message", "Invalid login or password"));
-    };
-
-    std::optional<models::User> user_opt;
-    try {
-        user_opt = user_repository_->GetUserByLogin(dto.login);
-    } catch (const userver::server::handlers::ResourceNotFound&) {
-        throw invalid_credentials();
+    auto user_opt = user_repository_->FindUserByLogin(dto.login);
+    if (!user_opt || !VerifyPasswordAsync(dto.password, user_opt->password_hash)) {
+        throw models::OperationError(models::ErrorKind::kInvalidCredentials,
+                                     "Invalid login or password");
     }
     auto& user = *user_opt;
-
-    if (!VerifyPasswordAsync(dto.password, user.password_hash)) {
-        throw invalid_credentials();
-    }
     auto access_token = GenerateAccessToken(user.id, user.role, user.password_version);
     auto refresh_token = GenerateRefreshToken(user.id);
     auto resp_dto = dto::user::ResponseDTO{user.id,         std::move(user.login),       std::move(user.name),
@@ -151,11 +125,15 @@ internview::dto::user::ResponseDTO AuthService::Login(const internview::dto::use
 }
 
 void AuthService::ChangePassword(const dto::user::ChangePasswordDTO& dto) {
-    const auto user = auth_repository_->GetUserForPasswordChange(dto.id);
+    const auto user = auth_repository_->FindUserForPasswordChange(dto.id);
+    if (!user) {
+        throw models::OperationError(models::ErrorKind::kNotFound,
+                                     "User with id: " + boost::uuids::to_string(dto.id) + " not found");
+    }
 
-    if (!VerifyPasswordAsync(dto.old_password, user.password_hash)) {
-        throw internview::utils::Forbidden(
-            userver::formats::json::MakeObject("message", "Password is incorrect"));
+    if (!VerifyPasswordAsync(dto.old_password, user->password_hash)) {
+        throw models::OperationError(models::ErrorKind::kIncorrectPassword,
+                                     "Password is incorrect");
     }
 
     auto new_password_hash_fut = userver::engine::AsyncNoTracing(
@@ -167,13 +145,13 @@ void AuthService::ChangePassword(const dto::user::ChangePasswordDTO& dto) {
     }
 
     const auto new_version = auth_repository_->ChangePasswordAndRevokeTokens(
-        dto.id, user.password_version, new_password_hash);
+        dto.id, user->password_version, new_password_hash);
     if (!new_version) {
-        throw userver::server::handlers::ConflictError(userver::formats::json::MakeObject(
-            "message", "Password state changed. Please retry"));
+        throw models::OperationError(models::ErrorKind::kConflict,
+                                     "Password state changed. Please retry");
     }
 
-    MarkAsChanged(dto.id, *new_version, user.role);
+    MarkAsChanged(dto.id, *new_version, user->role);
 }
 
 dto::user::ResponseDTO AuthService::Register(const internview::dto::user::RegisterDTO& dto) {

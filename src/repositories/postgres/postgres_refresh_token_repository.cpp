@@ -5,6 +5,7 @@
 #include <utility>
 #include <userver/storages/postgres/exceptions.hpp>
 
+#include "models/operation_error.hpp"
 #include "models/refresh_token.hpp"
 #include "refresh_token_repository_queries/sql_queries.hpp"
 #include "userver/components/component_config.hpp"
@@ -12,9 +13,7 @@
 #include "userver/crypto/base64.hpp"
 #include "userver/crypto/hash.hpp"
 #include "userver/crypto/random.hpp"
-#include "userver/formats/json/inline.hpp"
 #include "userver/logging/log.hpp"
-#include "userver/server/handlers/exceptions.hpp"
 #include "userver/storages/postgres/cluster.hpp"
 #include "userver/storages/postgres/cluster_types.hpp"
 #include "userver/storages/postgres/component.hpp"
@@ -44,8 +43,8 @@ void PostgresRefreshTokenRepository::Create(const boost::uuids::uuid& user_id,
             userver::v3_1::storages::postgres::ClusterHostType::kMaster,
             refresh_token_repository_queries::sql::kCreate, id, user_id, token_hash, expires_at);
     } catch (userver::storages::postgres::ForeignKeyViolation& e) {
-        throw userver::server::handlers::ClientError(
-            userver::formats::json::MakeObject("message", "User deleted on does not exists"));
+        throw models::OperationError(models::ErrorKind::kInvalidInput,
+                                     "User deleted on does not exists");
     }
 }
 
@@ -95,8 +94,8 @@ PostgresRefreshTokenRepository::RefreshToken(const std::string& refresh_token) {
     // Password changes acquire the same user lock before revoking tokens.
     const auto user = trx.Execute(sql::kLockUserByTokenHash, token_hash);
     if (user.IsEmpty()) {
-        throw userver::server::handlers::Unauthorized(userver::formats::json::MakeObject(
-            "message", "This refresh token does not exists, use login handler to update tokens"));
+        throw models::OperationError(models::ErrorKind::kInvalidRefreshToken,
+                                     "This refresh token does not exists, use login handler to update tokens");
     }
 
     auto [user_id, role, password_version] =
@@ -104,8 +103,8 @@ PostgresRefreshTokenRepository::RefreshToken(const std::string& refresh_token) {
     const auto expires_at = pg::TimePointTz{std::chrono::system_clock::now() + limit_};
     const auto rotated = trx.Execute(sql::kRotate, token_hash, new_token_hash, expires_at);
     if (rotated.IsEmpty()) {
-        throw userver::server::handlers::Unauthorized(userver::formats::json::MakeObject(
-            "message", "This refresh token is no longer valid, use login handler to update tokens"));
+        throw models::OperationError(models::ErrorKind::kInvalidRefreshToken,
+                                     "This refresh token is no longer valid, use login handler to update tokens");
     }
 
     trx.Commit();

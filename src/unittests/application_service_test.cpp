@@ -3,7 +3,7 @@
 #include <userver/utest/utest.hpp>
 #include <userver/utils/boost_uuid7.hpp>
 
-#include "models/application_update_error.hpp"
+#include "models/operation_error.hpp"
 #include "unittests/mocks/mock_application_repository.hpp"
 #include "unittests/mocks/mock_cv_repository.hpp"
 #include "unittests/mocks/mock_vacancy_repository.hpp"
@@ -11,7 +11,7 @@
 namespace {
 
 using internview::models::Application;
-using internview::models::ApplicationUpdateError;
+using internview::models::OperationError;
 using internview::models::CV;
 using internview::services::ApplicationService;
 using userver::utils::generators::GenerateBoostUuidV7;
@@ -68,7 +68,7 @@ UTEST_F(ApplicationServiceTest, InternCannotEditStatus) {
         .WillOnce(Return(std::optional{application}));
 
     EXPECT_THROW(service_.UpdateApplication(dto, application.intern_id, "intern"),
-                 ApplicationUpdateError);
+                 OperationError);
 }
 
 UTEST_F(ApplicationServiceTest, RecruiterCanEditStatusForOwnVacancy) {
@@ -99,5 +99,5 @@ UTEST_F(ApplicationServiceTest, RecruiterCannotEditLetterForOwnVacancy) {
     EXPECT_CALL(*vacancies_, FindRecruiterIdByApplicationId(dto.id))
         .WillOnce(Return(std::optional{recruiter}));
 
-    EXPECT_THROW(service_.UpdateApplication(dto, recruiter, "recruiter"), ApplicationUpdateError);
+    EXPECT_THROW(service_.UpdateApplication(dto, recruiter, "recruiter"), OperationError);
 }

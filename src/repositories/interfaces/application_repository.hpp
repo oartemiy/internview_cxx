@@ -32,7 +32,7 @@ public:
     virtual bool CheckInternApplied(const boost::uuids::uuid& intern_id,
                                     const boost::uuids::uuid& recruiter_id) = 0;
 
-    virtual boost::uuids::uuid GetInternIdByCv(const boost::uuids::uuid& cv_id,
+    virtual std::optional<boost::uuids::uuid> FindInternIdByCv(const boost::uuids::uuid& cv_id,
                                                const boost::uuids::uuid& recruiter_id) = 0;
 };
 
