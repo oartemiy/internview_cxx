@@ -43,11 +43,6 @@ public:
         return vacancy_repository_->ToggleVacancy(id, recruiter_id);
     }
 
-    boost::uuids::uuid GetRecruiterIdByApplicationId(
-        const boost::uuids::uuid& application_id) const {
-        return vacancy_repository_->GetRecruiterIdByApplicationId(application_id);
-    }
-
 private:
     std::shared_ptr<internview::repositories::interfaces::IVacancyRepository> vacancy_repository_;
 };

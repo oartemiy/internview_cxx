@@ -16,7 +16,11 @@ Value HandlerApplicationDelete::HandleRequestJsonThrow(
     auto auth_res = context.GetUserData<AuthResult>();
     RequireRole(auth_res, "intern");
     auto id = ParseUuidPathArg(request, "id");
-    if (application_service_.GetApplicationById(id).intern_id != auth_res.user_id) {
+    const auto application = application_service_.FindApplicationById(id);
+    if (!application) {
+        throw ResourceNotFound(MakeObject("message", "This application does not exists"));
+    }
+    if (application->intern_id != auth_res.user_id) {
         throw Forbidden(MakeObject("message", "This application does not belongs to you"));
     }
     application_service_.DeleteApplication(id, auth_res.user_id);

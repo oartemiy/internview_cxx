@@ -169,16 +169,12 @@ internview::models::Vacancy PostgresVacancyRepository::ToggleVacancy(
     }
 }
 
-boost::uuids::uuid PostgresVacancyRepository::GetRecruiterIdByApplicationId(
+std::optional<boost::uuids::uuid> PostgresVacancyRepository::FindRecruiterIdByApplicationId(
     const boost::uuids::uuid& application_id) {
     auto pg_res = pg_cluster_->Execute(userver::v3_1::storages::postgres::ClusterHostType::kSlave,
                                        vacancy_repository_queries::sql::kGetRecruiterIdByApplicationId,
                                        application_id);
-    if (pg_res.IsEmpty()) {
-        throw userver::server::handlers::ResourceNotFound(
-            userver::formats::json::MakeObject("message", "This application does not exists"));
-    }
-    return pg_res.AsSingleRow<boost::uuids::uuid>();
+    return pg_res.AsOptionalSingleRow<boost::uuids::uuid>();
 }
 
 }  // namespace internview::repositories::postgres

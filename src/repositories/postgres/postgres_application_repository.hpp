@@ -63,14 +63,14 @@ public:
      * @param id
      * @return models::Application
      */
-    models::Application GetApplicationById(const boost::uuids::uuid& id) override;
+    std::optional<models::Application> FindApplicationById(const boost::uuids::uuid& id) override;
 
     /**
      * @brief Update the application object
      *
      * @param dto
      * @return models::Application
-     * @throw userver::server::handlers::ClientError
+     * @throw models::ApplicationUpdateError
      */
     models::Application UpdateApplication(const dto::application::UpdateDTO& dto) override;
 

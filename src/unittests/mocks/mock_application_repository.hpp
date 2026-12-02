@@ -16,7 +16,7 @@ public:
                 (const boost::uuids::uuid& recruiter_id), (override));
     MOCK_METHOD(std::vector<models::Application>, GetVacancyApplications,
                 (const boost::uuids::uuid& vacancy_id), (override));
-    MOCK_METHOD(models::Application, GetApplicationById, (const boost::uuids::uuid& id),
+    MOCK_METHOD(std::optional<models::Application>, FindApplicationById, (const boost::uuids::uuid& id),
                 (override));
     MOCK_METHOD(models::Application, UpdateApplication, (const dto::application::UpdateDTO& dto),
                 (override));

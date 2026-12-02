@@ -56,15 +56,20 @@ std::vector<models::CV> PostgresCvRepository::GetUserCvs(const boost::uuids::uui
 
 models::CV PostgresCvRepository::GetCvById(const boost::uuids::uuid& id,
                                         const boost::uuids::uuid& user_id) {
-    auto pg_res = pg_cluster_->Execute(userver::storages::postgres::ClusterHostType::kSlave,
-                                       cv_repository_queries::sql::kGetCvById, id, user_id);
-    if (pg_res.IsEmpty()) {
+    auto cv = FindCvById(id, user_id);
+    if (!cv) {
         // NOTE: the same answer for "does not exist" and "belongs to another user"
         throw userver::server::handlers::ResourceNotFound(userver::formats::json::MakeObject(
             "message", "Cv with id: " + boost::uuids::to_string(id) + " not found"));
     }
-    auto models = pg_res.AsSingleRow<models::CV>(userver::storages::postgres::kRowTag);
-    return models;
+    return std::move(*cv);
+}
+
+std::optional<models::CV> PostgresCvRepository::FindCvById(
+    const boost::uuids::uuid& id, const boost::uuids::uuid& user_id) {
+    const auto result = pg_cluster_->Execute(userver::storages::postgres::ClusterHostType::kSlave,
+                                             cv_repository_queries::sql::kGetCvById, id, user_id);
+    return result.AsOptionalSingleRow<models::CV>(userver::storages::postgres::kRowTag);
 }
 
 dto::cv::ResponseDTO PostgresCvRepository::UpdateCv(const internview::dto::cv::UpdateDTO& dto) {

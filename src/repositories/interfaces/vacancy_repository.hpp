@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 #include "dto/vacancy_dto.hpp"
 #include "models/vacancy.hpp"
 
@@ -27,7 +29,7 @@ public:
     virtual internview::models::Vacancy ToggleVacancy(const boost::uuids::uuid& id,
                                                       const boost::uuids::uuid& recruiter_id) = 0;
 
-    virtual boost::uuids::uuid GetRecruiterIdByApplicationId(
+    virtual std::optional<boost::uuids::uuid> FindRecruiterIdByApplicationId(
         const boost::uuids::uuid& application_id) = 0;
 };
 

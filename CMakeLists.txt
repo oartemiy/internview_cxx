@@ -100,6 +100,7 @@ add_library(
     # services
     src/services/jwt_service.cpp
     src/services/auth_service.cpp
+    src/services/application_service.cpp
 
     # components
     src/components/services/auth_service_component.cpp
@@ -198,6 +199,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE ${PROJECT_NAME}_objs)
 # Unit Tests
 add_executable(
     ${PROJECT_NAME}_unittest
+    src/unittests/application_service_test.cpp
     src/unittests/auth_service_test.cpp
     src/unittests/dto_test.cpp
     src/unittests/jwt_service_test.cpp

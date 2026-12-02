@@ -1,6 +1,7 @@
 #include "postgres_application_repository.hpp"
 
 #include "application_repository_queries/sql_queries.hpp"
+#include "models/application_update_error.hpp"
 #include "userver/formats/json/inline.hpp"
 #include "userver/server/handlers/exceptions.hpp"
 #include "userver/storages/postgres/cluster.hpp"
@@ -77,40 +78,43 @@ std::vector<models::Application> PostgresApplicationRepository::GetVacancyApplic
     return res_vec;
 }
 
-models::Application PostgresApplicationRepository::GetApplicationById(const boost::uuids::uuid& id) {
+std::optional<models::Application> PostgresApplicationRepository::FindApplicationById(
+    const boost::uuids::uuid& id) {
     auto pg_res = pg_cluster_->Execute(userver::v3_1::storages::postgres::ClusterHostType::kSlave,
                                        application_repository_queries::sql::kGetApplicationById, id);
-    if (pg_res.IsEmpty()) {
-        throw userver::server::handlers::ResourceNotFound(
-            userver::formats::json::MakeObject("message", "This application does not exists"));
-    }
-    return pg_res.AsSingleRow<models::Application>(userver::v3_1::storages::postgres::kRowTag);
+    return pg_res.AsOptionalSingleRow<models::Application>(userver::storages::postgres::kRowTag);
 }
 
 models::Application PostgresApplicationRepository::UpdateApplication(
     const dto::application::UpdateDTO& dto) {
-    auto model = GetApplicationById(dto.id);
+    using Error = models::ApplicationUpdateError;
+
+    auto model = FindApplicationById(dto.id);
+    if (!model) {
+        throw Error(Error::Kind::kNotFound, "This application does not exists");
+    }
     if (dto.has_cover_letter_in_request_json) {
-        model.cover_letter = dto.cover_letter;
+        model->cover_letter = dto.cover_letter;
     }
     if (dto.has_cv_id_in_request_json) {
-        model.cv_id = dto.cv_id;
+        model->cv_id = dto.cv_id;
     }
     if (dto.has_status_in_request_json) {
-        model.status = dto.status;
+        model->status = dto.status;
     }
     try {
         auto pg_res =
             pg_cluster_->Execute(userver::v3_1::storages::postgres::ClusterHostType::kMaster,
-                                 application_repository_queries::sql::kUpdateApplication, model.id,
-                                 model.cv_id, model.status, model.cover_letter);
-        return pg_res.AsSingleRow<models::Application>(userver::v3_1::storages::postgres::kRowTag);
-    } catch (userver::storages::postgres::ForeignKeyViolation& e) {
-        throw userver::server::handlers::ResourceNotFound(
-            userver::formats::json::MakeObject("message", "This cv does not exists"));
-    } catch (userver::storages::postgres::CheckViolation& e) {
-        throw userver::server::handlers::ClientError(
-            userver::formats::json::MakeObject("message", "Unsupported status"));
+                                 application_repository_queries::sql::kUpdateApplication, model->id,
+                                 model->cv_id, model->status, model->cover_letter);
+        if (pg_res.IsEmpty()) {
+            throw Error(Error::Kind::kNotFound, "This application does not exists");
+        }
+        return pg_res.AsSingleRow<models::Application>(userver::storages::postgres::kRowTag);
+    } catch (const userver::storages::postgres::ForeignKeyViolation&) {
+        throw Error(Error::Kind::kNotFound, "This cv does not exists");
+    } catch (const userver::storages::postgres::CheckViolation&) {
+        throw Error(Error::Kind::kInvalidEdit, "Unsupported status");
     }
 }
 

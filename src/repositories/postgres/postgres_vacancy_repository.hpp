@@ -90,7 +90,7 @@ public:
      * @param application_id
      * @return boost::uuids::uuid
      */
-    boost::uuids::uuid GetRecruiterIdByApplicationId(
+    std::optional<boost::uuids::uuid> FindRecruiterIdByApplicationId(
         const boost::uuids::uuid& application_id) override;
 
 private:

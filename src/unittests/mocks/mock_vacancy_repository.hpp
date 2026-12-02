@@ -19,7 +19,7 @@ public:
                 (const boost::uuids::uuid& id, const boost::uuids::uuid& recruiter_id), (override));
     MOCK_METHOD(models::Vacancy, ToggleVacancy,
                 (const boost::uuids::uuid& id, const boost::uuids::uuid& recruiter_id), (override));
-    MOCK_METHOD(boost::uuids::uuid, GetRecruiterIdByApplicationId,
+    MOCK_METHOD(std::optional<boost::uuids::uuid>, FindRecruiterIdByApplicationId,
                 (const boost::uuids::uuid& application_id), (override));
 };
 

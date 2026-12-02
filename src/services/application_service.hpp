@@ -1,17 +1,25 @@
 #pragma once
 
-#include "components/repositories/application_repository_component.hpp"
+#include <memory>
+#include <string_view>
+
 #include "repositories/interfaces/application_repository.hpp"
+#include "repositories/interfaces/cv_repository.hpp"
+#include "repositories/interfaces/vacancy_repository.hpp"
+#include "userver/components/component_config.hpp"
+#include "userver/components/component_context.hpp"
+
 namespace internview::services {
 
 class ApplicationService {
 public:
-    explicit ApplicationService([[maybe_unused]] const userver::components::ComponentConfig& config,
-                                const userver::components::ComponentContext& component_context)
-        : application_repository_(
-              component_context.FindComponent<components::ApplicationRepositoryComponent>()
-                  .GetRepository()) {
-    }
+    ApplicationService(const userver::components::ComponentConfig& config,
+                       const userver::components::ComponentContext& component_context);
+
+    ApplicationService(
+        std::shared_ptr<repositories::interfaces::IApplicationRepository> applications,
+        std::shared_ptr<repositories::interfaces::IVacancyRepository> vacancies,
+        std::shared_ptr<repositories::interfaces::ICvRepository> cvs);
 
     models::Application CreateApplication(const dto::application::CreateDTO& dto) const {
         return application_repository_->CreateApplication(dto);
@@ -32,13 +40,13 @@ public:
         return application_repository_->GetVacancyApplications(vacancy_id);
     }
 
-    models::Application GetApplicationById(const boost::uuids::uuid& id) const {
-        return application_repository_->GetApplicationById(id);
+    std::optional<models::Application> FindApplicationById(const boost::uuids::uuid& id) const {
+        return application_repository_->FindApplicationById(id);
     }
 
-    models::Application UpdateApplication(const dto::application::UpdateDTO& dto) const {
-        return application_repository_->UpdateApplication(dto);
-    }
+    models::Application UpdateApplication(const dto::application::UpdateDTO& dto,
+                                          const boost::uuids::uuid& user_id,
+                                          std::string_view role) const;
 
     void DeleteApplication(const boost::uuids::uuid& id,
                            const boost::uuids::uuid& intern_id) const {
@@ -56,7 +64,9 @@ public:
     }
 
 private:
-    std::shared_ptr<internview::repositories::interfaces::IApplicationRepository> application_repository_;
+    std::shared_ptr<repositories::interfaces::IApplicationRepository> application_repository_;
+    std::shared_ptr<repositories::interfaces::IVacancyRepository> vacancy_repository_;
+    std::shared_ptr<repositories::interfaces::ICvRepository> cv_repository_;
 };
 
 }  // namespace internview::services

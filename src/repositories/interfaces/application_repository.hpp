@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 #include "dto/application_dto.hpp"
 #include "models/application.hpp"
 
@@ -20,7 +22,7 @@ public:
     virtual std::vector<models::Application> GetVacancyApplications(
         const boost::uuids::uuid& vacancy_id) = 0;
 
-    virtual models::Application GetApplicationById(const boost::uuids::uuid& id) = 0;
+    virtual std::optional<models::Application> FindApplicationById(const boost::uuids::uuid& id) = 0;
 
     virtual models::Application UpdateApplication(const dto::application::UpdateDTO& dto) = 0;
 

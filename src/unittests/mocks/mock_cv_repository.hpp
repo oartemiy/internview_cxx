@@ -13,6 +13,8 @@ public:
                 (override));
     MOCK_METHOD(models::CV, GetCvById,
                 (const boost::uuids::uuid& id, const boost::uuids::uuid& user_id), (override));
+    MOCK_METHOD(std::optional<models::CV>, FindCvById,
+                (const boost::uuids::uuid& id, const boost::uuids::uuid& user_id), (override));
     MOCK_METHOD(dto::cv::ResponseDTO, UpdateCv, (const dto::cv::UpdateDTO& dto), (override));
     MOCK_METHOD(void, DeleteCv, (const boost::uuids::uuid& id, const boost::uuids::uuid& user_id),
                 (override));

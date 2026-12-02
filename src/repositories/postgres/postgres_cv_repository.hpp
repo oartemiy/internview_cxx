@@ -47,6 +47,9 @@ public:
      */
     models::CV GetCvById(const boost::uuids::uuid& id, const boost::uuids::uuid& user_id) override;
 
+    std::optional<models::CV> FindCvById(const boost::uuids::uuid& id,
+                                        const boost::uuids::uuid& user_id) override;
+
     /**
      * @brief Update CV object
      *

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 #include "models/cv.hpp"
 #include "utils/file.hpp"
 #include "dto/cv_dto.hpp"
@@ -16,6 +18,9 @@ public:
 
     virtual models::CV GetCvById(const boost::uuids::uuid& id,
                                  const boost::uuids::uuid& user_id) = 0;
+
+    virtual std::optional<models::CV> FindCvById(
+        const boost::uuids::uuid& id, const boost::uuids::uuid& user_id) = 0;
 
     virtual dto::cv::ResponseDTO UpdateCv(const internview::dto::cv::UpdateDTO& dto) = 0;
 
