@@ -110,6 +110,34 @@ async def test_register_stores_password_hashed(service_client, register, pgsql):
     assert password_hash.startswith('$argon2id$')
 
 
+async def test_register_rolls_back_when_refresh_token_insert_fails(service_client, pgsql):
+    payload = {
+        'login': 'rollback-registration',
+        'password': 'password123',
+        'name': 'Test User',
+        'role': 'intern',
+    }
+    with pgsql[DB_NAME].cursor() as cursor:
+        cursor.execute(
+            'ALTER TABLE internview_schema.refresh_tokens ADD CONSTRAINT reject_token_insert '
+            'CHECK (false) NOT VALID',
+        )
+        try:
+            response = await service_client.post('/auth/register', json=payload)
+            assert response.status == 500
+            cursor.execute(
+                'SELECT id FROM internview_schema.users WHERE login = %s', (payload['login'],),
+            )
+            assert cursor.fetchone() is None
+        finally:
+            cursor.execute(
+                'ALTER TABLE internview_schema.refresh_tokens DROP CONSTRAINT reject_token_insert',
+            )
+
+    response = await service_client.post('/auth/register', json=payload)
+    assert response.status == 200
+
+
 # ---------------------------------------------------------------- login
 
 

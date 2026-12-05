@@ -157,6 +157,36 @@ WHERE
 
 
 
+// Generated from get_vacancy_for_update.sql
+const USERVER_NAMESPACE::storages::Query kGetVacancyForUpdate = {
+R"-(
+SELECT
+    id,
+    recruiter_id,
+    title,
+    description,
+    requirements,
+    salary_range,
+    location,
+    work_mode,
+    experience_level,
+    is_active,
+    created_at,
+    updated_at
+FROM
+    internview_schema.vacancies
+WHERE
+    id = $1
+FOR UPDATE;
+
+)-",
+    USERVER_NAMESPACE::storages::Query::NameLiteral("get_vacancy_for_update"),
+    USERVER_NAMESPACE::storages::Query::LogMode::kFull,
+};
+
+
+
+
 // Generated from toggle_vacancy.sql
 const USERVER_NAMESPACE::storages::Query kToggleVacancy = {
 R"-(
@@ -206,7 +236,7 @@ SET
     location = $7,
     work_mode = $8,
     experience_level = $9,
-    updated_at = NOW()
+    updated_at = clock_timestamp()
 WHERE
     id = $1 AND recruiter_id = $2
 RETURNING

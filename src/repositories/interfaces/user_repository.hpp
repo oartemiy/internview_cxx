@@ -12,8 +12,6 @@ class IUserRepository {
 public:
     virtual ~IUserRepository() = default;
 
-    virtual internview::dto::user::ResponseDTO CreateUser(const dto::user::CreateDTO& dto) = 0;
-
     virtual std::optional<models::User> FindUserById(const boost::uuids::uuid& id) = 0;
 
     virtual std::optional<models::User> FindUserByLogin(const std::string& login) = 0;

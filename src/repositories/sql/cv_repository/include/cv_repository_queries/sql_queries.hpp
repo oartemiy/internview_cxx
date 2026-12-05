@@ -19,6 +19,10 @@ extern const USERVER_NAMESPACE::storages::Query kDeleteCv;
 extern const USERVER_NAMESPACE::storages::Query kGetCvById;
 
 
+// Generated from get_cv_for_update.sql
+extern const USERVER_NAMESPACE::storages::Query kGetCvForUpdate;
+
+
 // Generated from get_cvs.sql
 extern const USERVER_NAMESPACE::storages::Query kGetCvs;
 

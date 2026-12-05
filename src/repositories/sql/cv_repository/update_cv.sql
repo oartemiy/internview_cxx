@@ -5,7 +5,7 @@ SET
     title = $2,
     description = $3,
     cv_pdf = $4,
-    updated_at = NOW()
+    updated_at = clock_timestamp()
 WHERE
     id = $1
 RETURNING

@@ -26,12 +26,17 @@ public:
     /**
      * @brief Creates a User object
      *
+     * @param trx
      * @param dto
      * @return dto::user::ResponseDTO
      * @throws models::OperationError
                std::runtime_error
      */
-    internview::dto::user::ResponseDTO CreateUser(const dto::user::CreateDTO& dto) override;
+    dto::user::ResponseDTO CreateUser(userver::storages::postgres::Transaction& trx,
+                                     const dto::user::CreateDTO& dto);
+
+    std::optional<models::User> FindUserForUpdate(userver::storages::postgres::Transaction& trx,
+                                                  const boost::uuids::uuid& id);
 
     /**
      * @brief Get the User By Id object

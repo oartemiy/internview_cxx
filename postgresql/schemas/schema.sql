@@ -23,7 +23,8 @@ CREATE TABLE IF NOT EXISTS internview_schema.cvs(
     cv_pdf text,
     created_at timestamptz DEFAULT NOW(),
     updated_at timestamptz DEFAULT NOW(),
-    CONSTRAINT cv_user_title_unique UNIQUE (user_id, title)
+    CONSTRAINT cv_user_title_unique UNIQUE (user_id, title),
+    CONSTRAINT cv_id_user_unique UNIQUE (id, user_id)
 );
 
 CREATE TABLE IF NOT EXISTS internview_schema.vacancies(
@@ -83,10 +84,8 @@ ALTER TABLE internview_schema.applications
     ADD CONSTRAINT fk_application_vacancy FOREIGN KEY (vacancy_id) REFERENCES internview_schema.vacancies(id) ON DELETE CASCADE;
 
 ALTER TABLE internview_schema.applications
-    ADD CONSTRAINT fk_application_intern FOREIGN KEY (intern_id) REFERENCES internview_schema.users(id) ON DELETE CASCADE;
-
-ALTER TABLE internview_schema.applications
-    ADD CONSTRAINT fk_application_cv FOREIGN KEY (cv_id) REFERENCES internview_schema.cvs(id) ON DELETE CASCADE;
+    ADD CONSTRAINT fk_application_cv_owner FOREIGN KEY (cv_id, intern_id)
+    REFERENCES internview_schema.cvs(id, user_id) ON DELETE CASCADE;
 
 ALTER TABLE internview_schema.refresh_tokens
     ADD CONSTRAINT fk_refresh_token FOREIGN KEY (user_id) REFERENCES internview_schema.users(id) ON DELETE CASCADE;

@@ -106,7 +106,8 @@ UTEST_F(AuthServiceTest, LoginReturnsTokensAndStoresOnlyRefreshTokenHash) {
     const auto user = MakeUser("secret");
     std::string stored_hash;
     EXPECT_CALL(*user_repository_, FindUserByLogin("alice")).WillOnce(Return(user));
-    EXPECT_CALL(*refresh_repository_, Create(user.id, _)).WillOnce(SaveArg<1>(&stored_hash));
+    EXPECT_CALL(*auth_repository_, CreateLoginSession(_, _))
+        .WillOnce(DoAll(SaveArg<1>(&stored_hash), Return(true)));
 
     const auto response = service_.Login({"alice", "secret"});
 
@@ -122,7 +123,6 @@ UTEST_F(AuthServiceTest, LoginReturnsTokensAndStoresOnlyRefreshTokenHash) {
 
 UTEST_F(AuthServiceTest, LoginWithWrongPasswordIssuesNoTokens) {
     EXPECT_CALL(*user_repository_, FindUserByLogin("alice")).WillOnce(Return(MakeUser("secret")));
-    // refresh_repository_->Create must not be called (StrictMock)
 
     EXPECT_THAT([&] { service_.Login({"alice", "wrong"}); },
                 Throws<OperationError>(Property(&OperationError::GetKind, ErrorKind::kInvalidCredentials)));
@@ -139,7 +139,9 @@ UTEST_F(AuthServiceTest, LoginOfUnknownUserLooksLikeWrongPassword) {
 UTEST_F(AuthServiceTest, LoginTokenCarriesPasswordVersionFromRepository) {
     const auto user = MakeUser("secret", "intern", 5);
     EXPECT_CALL(*user_repository_, FindUserByLogin("alice")).WillOnce(Return(user));
-    EXPECT_CALL(*refresh_repository_, Create(user.id, _));
+    EXPECT_CALL(*auth_repository_, CreateLoginSession(
+                    ::testing::Field(&internview::models::User::password_version, 5), _))
+        .WillOnce(Return(true));
 
     const auto response = service_.Login({"alice", "secret"});
     service_.MarkAsChanged(user.id, 5, "intern");
@@ -147,18 +149,28 @@ UTEST_F(AuthServiceTest, LoginTokenCarriesPasswordVersionFromRepository) {
     EXPECT_NO_THROW(service_.VerifyAccessToken(*response.access_token));
 }
 
+UTEST_F(AuthServiceTest, LoginRejectsPasswordThatChangedAfterVerification) {
+    const auto user = MakeUser("secret", "intern", 5);
+    EXPECT_CALL(*user_repository_, FindUserByLogin("alice")).WillOnce(Return(user));
+    EXPECT_CALL(*auth_repository_, CreateLoginSession(
+                    ::testing::Field(&internview::models::User::password_version, 5), _))
+        .WillOnce(Return(false));
+
+    EXPECT_THAT([&] { service_.Login({"alice", "secret"}); },
+                Throws<OperationError>(Property(&OperationError::GetKind, ErrorKind::kInvalidCredentials)));
+}
+
 // ---------------------------------------------------------------- Register
 
 UTEST_F(AuthServiceTest, RegisterHashesPasswordAndIssuesTokens) {
     internview::dto::user::CreateDTO created;
-    EXPECT_CALL(*user_repository_, CreateUser(_))
-        .WillOnce(DoAll(SaveArg<0>(&created), [](const internview::dto::user::CreateDTO& dto) {
+    EXPECT_CALL(*auth_repository_, RegisterUser(_, _))
+        .WillOnce(DoAll(SaveArg<0>(&created), [](const internview::dto::user::CreateDTO& dto, const std::string&) {
             return internview::dto::user::ResponseDTO{
                 dto.id,          dto.login,       dto.name,
                 dto.role,        dto.description, dto.profile_pic,
                 std::chrono::system_clock::now(), {}, {}};
         }));
-    EXPECT_CALL(*refresh_repository_, Create(_, _));
 
     const auto response =
         service_.Register({"alice", "secret", "Alice", "recruiter", "about", std::nullopt});
@@ -177,9 +189,8 @@ UTEST_F(AuthServiceTest, RegisterHashesPasswordAndIssuesTokens) {
 }
 
 UTEST_F(AuthServiceTest, RegisterWithTakenLoginIssuesNoTokens) {
-    EXPECT_CALL(*user_repository_, CreateUser(_))
+    EXPECT_CALL(*auth_repository_, RegisterUser(_, _))
         .WillOnce(Throw(OperationError{ErrorKind::kConflict, "taken"}));
-    // refresh_repository_->Create must not be called (StrictMock)
 
     EXPECT_THAT([&] { service_.Register({"alice", "secret", "Alice", "intern", {}, {}}); },
                 Throws<OperationError>(Property(&OperationError::GetKind, ErrorKind::kConflict)));
@@ -278,17 +289,19 @@ UTEST_F(AuthServiceTest, RevokeRevokesAllUserTokens) {
     service_.Revoke(user_id);
 }
 
-UTEST_F(AuthServiceTest, GenerateRefreshTokenIsRandomAndStoredHashed) {
-    const auto user_id = GenerateBoostUuidV7();
+UTEST_F(AuthServiceTest, LoginIssuesDistinctRefreshTokens) {
+    const auto user = MakeUser("secret");
     std::vector<std::string> hashes;
-    EXPECT_CALL(*refresh_repository_, Create(user_id, _))
+    EXPECT_CALL(*user_repository_, FindUserByLogin("alice")).WillRepeatedly(Return(user));
+    EXPECT_CALL(*auth_repository_, CreateLoginSession(_, _))
         .Times(2)
         .WillRepeatedly([&hashes](const auto&, const std::string& hash) {
             hashes.push_back(hash);
+            return true;
         });
 
-    const auto first = service_.GenerateRefreshToken(user_id);
-    const auto second = service_.GenerateRefreshToken(user_id);
+    const auto first = service_.Login({"alice", "secret"}).refresh_token.value();
+    const auto second = service_.Login({"alice", "secret"}).refresh_token.value();
 
     EXPECT_NE(first, second);
     EXPECT_GE(first.size(), 40U);  // 32 random bytes in base64

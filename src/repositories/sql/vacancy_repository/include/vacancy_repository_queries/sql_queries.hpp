@@ -31,6 +31,10 @@ extern const USERVER_NAMESPACE::storages::Query kGetVacancies;
 extern const USERVER_NAMESPACE::storages::Query kGetVacancyById;
 
 
+// Generated from get_vacancy_for_update.sql
+extern const USERVER_NAMESPACE::storages::Query kGetVacancyForUpdate;
+
+
 // Generated from toggle_vacancy.sql
 extern const USERVER_NAMESPACE::storages::Query kToggleVacancy;
 

@@ -1,4 +1,10 @@
+import asyncio
 import uuid
+
+import pytest
+from psycopg2.errors import ForeignKeyViolation
+
+from conftest import DB_NAME
 
 
 # ---------------------------------------------------------------- create
@@ -52,6 +58,26 @@ async def test_apply_with_other_intern_cv(service_client, register, recruiter, c
         '/applications', json={'vacancy_id': vacancy['id'], 'cv_id': bob_cv['id']}, headers=alice.headers
     )
     assert response.status == 404
+
+
+async def test_database_rejects_application_with_other_intern_cv(pgsql, application_setup, register, create_cv):
+    other_intern = await register('intern')
+    other_cv = await create_cv(other_intern)
+    with pgsql[DB_NAME].cursor() as cursor:
+        with pytest.raises(ForeignKeyViolation) as insert_error:
+            cursor.execute(
+                'INSERT INTO internview_schema.applications (id, vacancy_id, intern_id, cv_id) '
+                'VALUES (%s, %s, %s, %s)',
+                (str(uuid.uuid4()), application_setup['vacancy']['id'], other_intern.id, application_setup['cv']['id']),
+            )
+        assert insert_error.value.diag.constraint_name == 'fk_application_cv_owner'
+
+        with pytest.raises(ForeignKeyViolation) as update_error:
+            cursor.execute(
+                'UPDATE internview_schema.applications SET cv_id = %s WHERE id = %s',
+                (other_cv['id'], application_setup['application']['id']),
+            )
+        assert update_error.value.diag.constraint_name == 'fk_application_cv_owner'
 
 
 async def test_apply_to_unknown_vacancy(service_client, intern, create_cv):
@@ -129,6 +155,26 @@ async def test_recruiter_updates_status(service_client, application_setup):
 
     intern_view = await service_client.get('/applications/me', headers=application_setup['intern'].headers)
     assert intern_view.json()[0]['status'] == 'approved'
+
+
+async def test_concurrent_application_patches_preserve_both_changes(service_client, application_setup):
+    application = application_setup['application']
+    path = f'/applications/{application["id"]}'
+    intern_headers = application_setup['intern'].headers
+    recruiter_headers = application_setup['recruiter'].headers
+
+    status_response, letter_response = await asyncio.gather(
+        service_client.patch(path, json={'status': 'approved'}, headers=recruiter_headers),
+        service_client.patch(path, json={'cover_letter': None}, headers=intern_headers),
+    )
+    assert status_response.status == 200
+    assert letter_response.status == 200
+
+    response = await service_client.get('/applications/me', headers=intern_headers)
+    assert response.status == 200
+    updated = response.json()[0]
+    assert updated['status'] == 'approved'
+    assert updated.get('cover_letter') is None
 
 
 async def test_recruiter_sets_unsupported_status(service_client, application_setup):

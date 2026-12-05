@@ -18,6 +18,13 @@
 #include "utils/password.hpp"
 
 namespace internview::services {
+namespace {
+
+std::string GenerateRefreshToken() {
+    return userver::crypto::base64::Base64Encode(userver::crypto::GenerateRandomBlock(32));
+}
+
+}  // namespace
 
 AuthService::AuthService([[maybe_unused]] const userver::components::ComponentConfig& config,
                          const userver::components::ComponentContext& component_context)
@@ -60,15 +67,6 @@ AuthService::AuthResult AuthService::VerifyAccessToken(std::string token) {
                                      "User has changed password, this access token has expired");
     }
     return {std::move(token), id, std::move(role)};
-}
-
-std::string AuthService::GenerateRefreshToken(const boost::uuids::uuid& user_id) const {
-    auto token = userver::crypto::base64::Base64Encode(userver::crypto::GenerateRandomBlock(32));
-    auto token_hash = userver::crypto::hash::Sha256(token);
-
-    refresh_token_repository_->Create(user_id, std::move(token_hash));
-
-    return token;
 }
 
 void AuthService::Revoke(const boost::uuids::uuid& user_id) const {
@@ -115,13 +113,17 @@ internview::dto::user::ResponseDTO AuthService::Login(const internview::dto::use
         throw models::OperationError(models::ErrorKind::kInvalidCredentials,
                                      "Invalid login or password");
     }
-    auto& user = *user_opt;
-    auto access_token = GenerateAccessToken(user.id, user.role, user.password_version);
-    auto refresh_token = GenerateRefreshToken(user.id);
-    auto resp_dto = dto::user::ResponseDTO{user.id,         std::move(user.login),       std::move(user.name),
-                                           std::move(user.role),       std::move(user.description), std::move(user.profile_pic),
-                                           user.created_at, std::move(access_token),     std::move(refresh_token)};
-    return resp_dto;
+    const auto& user = *user_opt;
+    auto refresh_token = GenerateRefreshToken();
+    if (!auth_repository_->CreateLoginSession(user, userver::crypto::hash::Sha256(refresh_token))) {
+        throw models::OperationError(models::ErrorKind::kInvalidCredentials,
+                                     "Invalid login or password");
+    }
+
+    auto response = user.ToResponseDTO();
+    response.access_token = GenerateAccessToken(user.id, user.role, user.password_version);
+    response.refresh_token = std::move(refresh_token);
+    return response;
 }
 
 void AuthService::ChangePassword(const dto::user::ChangePasswordDTO& dto) {
@@ -163,10 +165,12 @@ dto::user::ResponseDTO AuthService::Register(const internview::dto::user::Regist
     if (password_hash.empty()) {
         throw std::runtime_error("Sodium error");
     }
-    auto resp_dto = user_repository_->CreateUser(
-        {id, dto.login, password_hash, dto.name, dto.role, dto.description, dto.profile_pic});
+    auto refresh_token = GenerateRefreshToken();
+    auto resp_dto = auth_repository_->RegisterUser(
+        {id, dto.login, password_hash, dto.name, dto.role, dto.description, dto.profile_pic},
+        userver::crypto::hash::Sha256(refresh_token));
     resp_dto.access_token = GenerateAccessToken(id, dto.role, 0);
-    resp_dto.refresh_token = GenerateRefreshToken(id);
+    resp_dto.refresh_token = std::move(refresh_token);
     return resp_dto;
 }
 

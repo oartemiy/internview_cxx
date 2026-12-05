@@ -167,10 +167,10 @@ R"-(
 UPDATE
     internview_schema.applications
 SET
-    cv_id = $2,
-    status = $3,
-    cover_letter = $4,
-    updated_at = NOW()
+    cv_id = COALESCE($2, cv_id),
+    status = COALESCE($3, status),
+    cover_letter = CASE WHEN $4 THEN $5 ELSE cover_letter END,
+    updated_at = clock_timestamp()
 WHERE
     id = $1
 RETURNING

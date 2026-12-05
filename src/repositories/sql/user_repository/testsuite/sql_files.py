@@ -21,6 +21,9 @@ def sql_files() -> set:
         # Generated from get_user_by_login.sql
         "get_user_by_login",
     
+        # Generated from get_user_for_update.sql
+        "get_user_for_update",
+
         # Generated from update_user.sql
         "update_user",
     ])

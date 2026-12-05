@@ -62,14 +62,6 @@ public:
     }
 
     /**
-     * @brief Generates single refresh token
-     *
-     * @param user_id
-     * @return std::string
-     */
-    std::string GenerateRefreshToken(const boost::uuids::uuid& user_id) const;
-
-    /**
      * @brief Revokes all user's refresh tokens
      *
      * @param user_id

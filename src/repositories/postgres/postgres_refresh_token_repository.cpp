@@ -31,17 +31,16 @@ PostgresRefreshTokenRepository::PostgresRefreshTokenRepository(
       limit_(config["token-lifetime-seconds"].As<std::chrono::seconds>(std::chrono::days(14))) {
 }
 
-void PostgresRefreshTokenRepository::Create(const boost::uuids::uuid& user_id,
-                                         const std::string& token_hash) {
+void PostgresRefreshTokenRepository::Create(userver::storages::postgres::Transaction& trx,
+                                            const boost::uuids::uuid& user_id,
+                                            const std::string& token_hash) {
     LOG_INFO() << "Refresh token limit: " << limit_;
 
     boost::uuids::uuid id = userver::utils::generators::GenerateBoostUuidV7();
     auto expires_at =
         userver::storages::postgres::TimePointTz{std::chrono::system_clock::now() + limit_};
     try {
-        auto pg_res = pg_cluster_->Execute(
-            userver::v3_1::storages::postgres::ClusterHostType::kMaster,
-            refresh_token_repository_queries::sql::kCreate, id, user_id, token_hash, expires_at);
+        trx.Execute(refresh_token_repository_queries::sql::kCreate, id, user_id, token_hash, expires_at);
     } catch (userver::storages::postgres::ForeignKeyViolation& e) {
         throw models::OperationError(models::ErrorKind::kInvalidInput,
                                      "User deleted on does not exists");

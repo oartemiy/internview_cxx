@@ -9,7 +9,7 @@ SET
     location = $7,
     work_mode = $8,
     experience_level = $9,
-    updated_at = NOW()
+    updated_at = clock_timestamp()
 WHERE
     id = $1 AND recruiter_id = $2
 RETURNING

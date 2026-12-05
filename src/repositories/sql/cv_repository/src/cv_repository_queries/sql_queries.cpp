@@ -60,6 +60,26 @@ WHERE
 
 
 
+// Generated from get_cv_for_update.sql
+const USERVER_NAMESPACE::storages::Query kGetCvForUpdate = {
+R"-(
+SELECT
+    *
+FROM
+    internview_schema.cvs
+WHERE
+    id = $1
+    AND user_id = $2
+FOR UPDATE;
+
+)-",
+    USERVER_NAMESPACE::storages::Query::NameLiteral("get_cv_for_update"),
+    USERVER_NAMESPACE::storages::Query::LogMode::kFull,
+};
+
+
+
+
 // Generated from get_cvs.sql
 const USERVER_NAMESPACE::storages::Query kGetCvs = {
 R"-(
@@ -90,7 +110,7 @@ SET
     title = $2,
     description = $3,
     cv_pdf = $4,
-    updated_at = NOW()
+    updated_at = clock_timestamp()
 WHERE
     id = $1
 RETURNING

@@ -36,12 +36,10 @@ PostgresUserRepository::PostgresUserRepository(
 }
 
 internview::dto::user::ResponseDTO PostgresUserRepository::CreateUser(
-    const dto::user::CreateDTO& dto) {
+    userver::storages::postgres::Transaction& trx, const dto::user::CreateDTO& dto) {
     try {
-        auto pg_res = pg_cluster_->Execute(userver::storages::postgres::ClusterHostType::kMaster,
-                                           user_repository_queries::sql::kCreateUser, dto.id,
-                                           dto.login, dto.password_hash, dto.name, dto.role,
-                                           dto.description, dto.profile_pic);
+        auto pg_res = trx.Execute(user_repository_queries::sql::kCreateUser, dto.id, dto.login,
+                                  dto.password_hash, dto.name, dto.role, dto.description, dto.profile_pic);
 
         return dto::user::ResponseDTO{dto.id,
                                       dto.login,
@@ -68,6 +66,12 @@ std::optional<models::User> PostgresUserRepository::FindUserById(
     return result.AsOptionalSingleRow<models::User>(userver::storages::postgres::kRowTag);
 }
 
+std::optional<models::User> PostgresUserRepository::FindUserForUpdate(
+    userver::storages::postgres::Transaction& trx, const boost::uuids::uuid& id) {
+    const auto result = trx.Execute(user_repository_queries::sql::kGetUserForUpdate, id);
+    return result.AsOptionalSingleRow<models::User>(userver::storages::postgres::kRowTag);
+}
+
 models::User PostgresUserRepository::RequireUserById(const boost::uuids::uuid& id) {
     auto user = FindUserById(id);
     if (!user) {
@@ -78,7 +82,7 @@ models::User PostgresUserRepository::RequireUserById(const boost::uuids::uuid& i
 }
 
 std::optional<models::User> PostgresUserRepository::FindUserByLogin(const std::string& login) {
-    const auto result = pg_cluster_->Execute(userver::storages::postgres::ClusterHostType::kSlave,
+    const auto result = pg_cluster_->Execute(userver::storages::postgres::ClusterHostType::kMaster,
                                             user_repository_queries::sql::kGetUserByLogin, login);
     return result.AsOptionalSingleRow<models::User>(userver::storages::postgres::kRowTag);
 }
@@ -98,7 +102,13 @@ dto::user::ResponseDTO PostgresUserRepository::UpdateUser(
         throw models::OperationError(models::ErrorKind::kInvalidInput,
                                      "Empty request data body. Nothing to update");
     }
-    auto model = RequireUserById(dto.id);
+    auto trx = pg_cluster_->Begin(userver::storages::postgres::Transaction::RW);
+    auto user = FindUserForUpdate(trx, dto.id);
+    if (!user) {
+        throw models::OperationError(models::ErrorKind::kNotFound,
+                                     "User with id: " + boost::uuids::to_string(dto.id) + " not found");
+    }
+    auto& model = *user;
     auto old_profile_pic = model.profile_pic;
     int count_changes = 0;
     if (dto.has_login_in_request && model.login != dto.login) {
@@ -121,18 +131,13 @@ dto::user::ResponseDTO PostgresUserRepository::UpdateUser(
         throw models::OperationError(models::ErrorKind::kInvalidInput, "Nothing to update");
     }
     try {
-        auto pg_res =
-            pg_cluster_->Execute(userver::storages::postgres::ClusterHostType::kMaster,
-                                 user_repository_queries::sql::kUpdateUser, model.login, model.name,
-                                 model.description, model.profile_pic, dto.id);
+        trx.Execute(user_repository_queries::sql::kUpdateUser, model.login, model.name,
+                    model.description, model.profile_pic, dto.id);
+        trx.Commit();
         if (old_profile_pic != std::nullopt && model.profile_pic == std::nullopt) {
             img_storage_->Delete(*old_profile_pic);
         }
-        auto resp_dto =
-            dto::user::ResponseDTO{dto.id,           std::move(model.login),       std::move(model.name),
-                                   std::move(model.role),       std::move(model.description), std::move(model.profile_pic),
-                                   model.created_at, std::nullopt};
-        return resp_dto;
+        return model.ToResponseDTO();
     } catch (userver::storages::postgres::UniqueViolation& e) {
         throw models::OperationError(models::ErrorKind::kConflict,
                                      "Login: " + model.login + " has already taken");

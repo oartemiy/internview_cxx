@@ -69,7 +69,10 @@ std::vector<internview::models::Vacancy> PostgresVacancyRepository::GetRecruiter
 
 internview::models::Vacancy PostgresVacancyRepository::UpdateVacancy(
     const dto::vacancy::UpdateDTO& dto) {
-    auto vacancy = FindVacancyById(dto.id);
+    namespace pg = userver::storages::postgres;
+    auto trx = pg_cluster_->Begin(pg::Transaction::RW);
+    const auto current = trx.Execute(vacancy_repository_queries::sql::kGetVacancyForUpdate, dto.id);
+    auto vacancy = current.AsOptionalSingleRow<models::Vacancy>(pg::kRowTag);
     if (!vacancy) {
         throw models::OperationError(
             models::ErrorKind::kNotFound,
@@ -117,8 +120,7 @@ internview::models::Vacancy PostgresVacancyRepository::UpdateVacancy(
         throw models::OperationError(models::ErrorKind::kInvalidInput, "Nothing to update");
     }
     try {
-        auto pg_res = pg_cluster_->Execute(
-            userver::v3_1::storages::postgres::ClusterHostType::kMaster,
+        const auto pg_res = trx.Execute(
             vacancy_repository_queries::sql::kUpdateVacancy, dto.id, dto.recruiter_id, model.title,
             model.description, model.requirements, model.salary_range, model.location,
             model.work_mode, model.experience_level);
@@ -126,8 +128,9 @@ internview::models::Vacancy PostgresVacancyRepository::UpdateVacancy(
             throw models::OperationError(models::ErrorKind::kAccessDenied,
                                          "This vacancy does not belongs to you");
         }
-        // NOTE: return the row after UPDATE, it has fresh updated_at
-        return pg_res.AsSingleRow<models::Vacancy>(userver::storages::postgres::kRowTag);
+        auto updated = pg_res.AsSingleRow<models::Vacancy>(pg::kRowTag);
+        trx.Commit();
+        return updated;
     } catch (userver::storages::postgres::UniqueViolation& e) {
         throw models::OperationError(models::ErrorKind::kConflict,
                                      "You have already taken this title. Use another one");

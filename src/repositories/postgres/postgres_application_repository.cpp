@@ -84,24 +84,13 @@ std::optional<models::Application> PostgresApplicationRepository::FindApplicatio
 
 models::Application PostgresApplicationRepository::UpdateApplication(
     const dto::application::UpdateDTO& dto) {
-    auto model = FindApplicationById(dto.id);
-    if (!model) {
-        throw models::OperationError(models::ErrorKind::kNotFound, "This application does not exists");
-    }
-    if (dto.has_cover_letter_in_request_json) {
-        model->cover_letter = dto.cover_letter;
-    }
-    if (dto.has_cv_id_in_request_json) {
-        model->cv_id = dto.cv_id;
-    }
-    if (dto.has_status_in_request_json) {
-        model->status = dto.status;
-    }
+    const auto cv_id = dto.has_cv_id_in_request_json ? std::optional{dto.cv_id} : std::nullopt;
+    const auto status = dto.has_status_in_request_json ? std::optional{dto.status} : std::nullopt;
     try {
-        auto pg_res =
-            pg_cluster_->Execute(userver::v3_1::storages::postgres::ClusterHostType::kMaster,
-                                 application_repository_queries::sql::kUpdateApplication, model->id,
-                                 model->cv_id, model->status, model->cover_letter);
+        const auto pg_res =
+            pg_cluster_->Execute(userver::storages::postgres::ClusterHostType::kMaster,
+                                 application_repository_queries::sql::kUpdateApplication, dto.id,
+                                 cv_id, status, dto.has_cover_letter_in_request_json, dto.cover_letter);
         if (pg_res.IsEmpty()) {
             throw models::OperationError(models::ErrorKind::kNotFound, "This application does not exists");
         }

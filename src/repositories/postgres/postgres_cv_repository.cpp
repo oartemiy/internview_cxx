@@ -77,7 +77,14 @@ dto::cv::ResponseDTO PostgresCvRepository::UpdateCv(const internview::dto::cv::U
         throw models::OperationError(models::ErrorKind::kInvalidInput,
                                      "Empty request data body. Nothing to update");
     }
-    auto model = RequireCvById(dto.id, dto.user_id);
+    namespace pg = userver::storages::postgres;
+    auto trx = pg_cluster_->Begin(pg::Transaction::RW);
+    const auto result = trx.Execute(cv_repository_queries::sql::kGetCvForUpdate, dto.id, dto.user_id);
+    if (result.IsEmpty()) {
+        throw models::OperationError(models::ErrorKind::kNotFound,
+                                     "Cv with id: " + boost::uuids::to_string(dto.id) + " not found");
+    }
+    auto model = result.AsSingleRow<models::CV>(pg::kRowTag);
     auto old_cv_pdf = model.cv_pdf;
     int count_changes = 0;
 
@@ -101,13 +108,13 @@ dto::cv::ResponseDTO PostgresCvRepository::UpdateCv(const internview::dto::cv::U
     }
 
     try {
-        auto pg_res = pg_cluster_->Execute(userver::storages::postgres::ClusterHostType::kMaster,
-                                           cv_repository_queries::sql::kUpdateCv, dto.id, model.title,
-                                           model.description, model.cv_pdf);
+        auto pg_res = trx.Execute(cv_repository_queries::sql::kUpdateCv, dto.id, model.title,
+                                  model.description, model.cv_pdf);
+        auto updated_at = pg_res[0][0].As<std::chrono::system_clock::time_point>();
+        trx.Commit();
         if (old_cv_pdf != std::nullopt && model.cv_pdf == std::nullopt) {
             pdf_storage_->Delete(*old_cv_pdf);
         }
-        auto updated_at = pg_res[0][0].As<std::chrono::system_clock::time_point>();
         return {dto.id,       dto.user_id,      model.title, model.description,
                 model.cv_pdf, model.created_at, updated_at};
     } catch (userver::storages::postgres::UniqueViolation& e) {

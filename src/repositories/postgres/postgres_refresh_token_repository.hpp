@@ -22,10 +22,12 @@ public:
     /**
      * @brief Creates refresh token in database
      *
+     * @param trx
      * @param user_id
      * @param token_hash
      */
-    void Create(const boost::uuids::uuid& user_id, const std::string& token_hash) override;
+    void Create(userver::storages::postgres::Transaction& trx,
+                const boost::uuids::uuid& user_id, const std::string& token_hash);
 
     /**
      * @brief Get the By Token Hash object

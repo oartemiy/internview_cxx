@@ -24,6 +24,9 @@ def sql_files() -> set:
         # Generated from get_vacancy_by_id.sql
         "get_vacancy_by_id",
     
+        # Generated from get_vacancy_for_update.sql
+        "get_vacancy_for_update",
+
         # Generated from toggle_vacancy.sql
         "toggle_vacancy",
     

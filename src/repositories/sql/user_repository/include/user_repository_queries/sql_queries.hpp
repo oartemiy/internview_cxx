@@ -27,6 +27,10 @@ extern const USERVER_NAMESPACE::storages::Query kGetUserById;
 extern const USERVER_NAMESPACE::storages::Query kGetUserByLogin;
 
 
+// Generated from get_user_for_update.sql
+extern const USERVER_NAMESPACE::storages::Query kGetUserForUpdate;
+
+
 // Generated from update_user.sql
 extern const USERVER_NAMESPACE::storages::Query kUpdateUser;
 

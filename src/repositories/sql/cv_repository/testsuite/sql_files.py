@@ -15,6 +15,9 @@ def sql_files() -> set:
         # Generated from get_cv_by_id.sql
         "get_cv_by_id",
     
+        # Generated from get_cv_for_update.sql
+        "get_cv_for_update",
+
         # Generated from get_cvs.sql
         "get_cvs",
     

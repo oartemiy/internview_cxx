@@ -16,8 +16,6 @@ public:
 
     virtual ~IRefreshTokenRepository() = default;
 
-    virtual void Create(const boost::uuids::uuid& user_id, const std::string& token_hash) = 0;
-
     virtual std::optional<models::RefreshToken> GetByTokenHash(const std::string& token_hash) = 0;
 
     virtual void Revoke(const boost::uuids::uuid& id) = 0;

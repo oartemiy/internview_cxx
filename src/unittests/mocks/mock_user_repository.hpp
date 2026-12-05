@@ -8,7 +8,6 @@ namespace internview::mocks {
 
 class MockUserRepository : public repositories::interfaces::IUserRepository {
 public:
-    MOCK_METHOD(dto::user::ResponseDTO, CreateUser, (const dto::user::CreateDTO& dto), (override));
     MOCK_METHOD(std::optional<models::User>, FindUserById, (const boost::uuids::uuid& id), (override));
     MOCK_METHOD(std::optional<models::User>, FindUserByLogin, (const std::string& login), (override));
     MOCK_METHOD(dto::user::ResponseDTO, UpdateUser, (const dto::user::UpdateDTO& dto), (override));

@@ -99,6 +99,25 @@ WHERE
 
 
 
+// Generated from get_user_for_update.sql
+const USERVER_NAMESPACE::storages::Query kGetUserForUpdate = {
+R"-(
+SELECT
+    *
+FROM
+    internview_schema.users
+WHERE
+    id = $1
+FOR UPDATE;
+
+)-",
+    USERVER_NAMESPACE::storages::Query::NameLiteral("get_user_for_update"),
+    USERVER_NAMESPACE::storages::Query::LogMode::kFull,
+};
+
+
+
+
 // Generated from update_user.sql
 const USERVER_NAMESPACE::storages::Query kUpdateUser = {
 R"-(
