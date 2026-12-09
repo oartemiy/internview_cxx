@@ -91,7 +91,7 @@ int main(int argc, char* argv[]) {
 
             .Append<internview::components::VacancyRepositoryComponent>("vacancy-repository")
 
-            .Append<internview::components::AuthRepositoryComponent>()
+            .Append<internview::components::AuthRepositoryComponent>("auth-repository")
 
             .Append<internview::components::AuthServiceComponent>("auth-service-component")
 
